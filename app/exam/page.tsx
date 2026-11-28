@@ -34,7 +34,9 @@ export default function ExamPage() {
 
   const [timeElapsed, setTimeElapsed] = useState(0)
   const [examDuration, setExamDuration] = useState(120)
-  const [minimumMinutes, setMinimumMinutes] = useState(60) // State baru dari DB
+  const [minimumMinutes, setMinimumMinutes] = useState(60)
+  const [examToken, setExamToken] = useState('') // State token asli
+  const [inputToken, setInputToken] = useState('') // State input siswa
   const [currentIdx, setCurrentIdx] = useState(0)
   const [isSubmitting, setIsSubmitting] = useState(false)
   
@@ -61,7 +63,8 @@ export default function ExamPage() {
       if (!exam) return alert('Tidak ada ujian aktif')
       
       if (exam.duration_minutes) setExamDuration(exam.duration_minutes)
-      if (exam.minimum_minutes !== undefined) setMinimumMinutes(exam.minimum_minutes) // Ambil dari DB
+      if (exam.minimum_minutes !== undefined) setMinimumMinutes(exam.minimum_minutes)
+      if (exam.token) setExamToken(exam.token) // Set token asli dari DB
       setExamId(exam.id)
 
       const { data: qs } = await supabase.from('questions_untuk_siswa').select('*').eq('exam_id', exam.id).order('number')
@@ -93,6 +96,11 @@ export default function ExamPage() {
   }, [currentIdx, questions])
 
   const handleStartExam = async () => {
+    // VALIDASI TOKEN
+    if (inputToken.toUpperCase() !== examToken.toUpperCase()) {
+      return alert('Token Ujian Salah! Silakan tanya pengawas.')
+    }
+
     setIsStarting(true)
     try {
       if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen()
@@ -199,12 +207,25 @@ export default function ExamPage() {
         <div className="space-y-4 mb-8 text-gray-700">
           <div className="flex items-start"><span className="text-xl mr-3">📝</span><p>Ujian ini terdiri dari <strong>{questions.length} soal</strong> Pilihan Ganda.</p></div>
           <div className="flex items-start"><span className="text-xl mr-3">⏱️</span><p>Waktu pengerjaan maksimal <strong>{examDuration} menit</strong>.</p></div>
-          <div className="flex items-start"><span className="text-xl mr-3">🔒</span><p>Minimal pengerjaan <strong>{minimumMinutes} menit</strong> sebelum bisa mengumpulkan.</p></div>
+          <div className="flex items-start"><span className="text-xl mr-3">🔒</span><p>Minimal pengerjaan <strong>{minimumMinutes} menit</strong>.</p></div>
           <div className="flex items-start p-4 bg-red-50 border border-red-200 rounded-md mt-4">
             <span className="text-2xl mr-3">⚠️</span>
             <div><p className="font-bold text-red-700">PERINGATAN KERAS!</p><p className="text-red-600 text-sm">Dilarang berpindah tab. Sistem akan <strong>mengunci ujian</strong> jika Anda keluar lebih dari 30 detik.</p></div>
           </div>
         </div>
+
+        {/* INPUT TOKEN */}
+        <div className="mb-6 bg-blue-50 p-4 rounded-lg border border-blue-200 text-center">
+          <label className="block font-bold text-blue-900 mb-2">Masukkan Token Ujian dari Pengawas:</label>
+          <input 
+            type="text" 
+            value={inputToken} 
+            onChange={e => setInputToken(e.target.value)} 
+            className="w-full md:w-1/2 mx-auto block border-2 border-blue-400 p-3 rounded text-center text-2xl font-mono uppercase tracking-widest focus:outline-none focus:border-blue-600"
+            placeholder="TOKEN..."
+          />
+        </div>
+
         <button onClick={handleStartExam} disabled={isStarting} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-lg text-lg shadow-md">
           {isStarting ? 'Mempersiapkan...' : 'Saya Mengerti & Mulai Ujian'}
         </button>

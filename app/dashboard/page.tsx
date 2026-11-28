@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 
 type Row = { id: string; status: string; locked_at: string|null; user_id: string; profiles: { full_name: string; sekolah: string }; score: number|null }
-type Exam = { id: string; title: string; is_open: boolean; minimum_minutes: number }
+type Exam = { id: string; title: string; is_open: boolean; minimum_minutes: number; token: string }
 type Siswa = { id: string; full_name: string }
 
 export default function Dashboard() {
@@ -60,22 +60,27 @@ export default function Dashboard() {
   }, [loadData])
 
   const toggleExam = async (id: string, currentStatus: boolean) => {
-    if (currentStatus && !confirm('Tutup ujian ini? Siswa tidak akan bisa masuk lagi.')) return
+    if (currentStatus && !confirm('Tutup ujian ini?')) return
     if (!currentStatus) await supabase.from('exams').update({ is_open: false }).neq('id', '00000000-0000-0000-0000-000000000000')
     await supabase.from('exams').update({ is_open: !currentStatus }).eq('id', id)
     loadData()
   }
 
-  const updateMinTime = async (id: string, newMin: string) => {
-    const val = parseInt(newMin)
-    if (isNaN(val) || val < 0) return alert('Masukkan angka yang valid')
-    await supabase.from('exams').update({ minimum_minutes: val }).eq('id', id)
-    alert(`Batas waktu minimum diubah menjadi ${val} menit.`)
+  const updateExamSetting = async (id: string, field: string, value: string) => {
+    const payload: any = {}
+    if (field === 'minimum_minutes') {
+      const val = parseInt(value)
+      if (isNaN(val) || val < 0) return alert('Angka tidak valid')
+      payload[field] = val
+    } else {
+      payload[field] = value.toUpperCase()
+    }
+    await supabase.from('exams').update(payload).eq('id', id)
     loadData()
   }
 
   const unlock = async (id: string) => {
-    if (confirm('Yakin ingin membuka kunci siswa ini?')) {
+    if (confirm('Buka kunci siswa ini?')) {
       const { error } = await supabase.rpc('unlock_session', { p_session_id: id })
       if (error) alert(error.message)
       else loadData()
@@ -84,7 +89,6 @@ export default function Dashboard() {
 
   const locked = rows.filter(r => r.status === 'locked')
   const done = rows.filter(r => r.status === 'finished')
-  
   const isSuperAdmin = role === 'admin'
   const isPanitia = role === 'admin' || role === 'panitia'
   const isPengawas = role === 'pengawas'
@@ -94,12 +98,8 @@ export default function Dashboard() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
         <div>
           <h1 className="text-2xl font-bold">Dashboard Pengawas</h1>
-          <p className="text-sm text-gray-600">
-            Login sebagai: <strong className="uppercase text-blue-600">{role}</strong> 
-            {sekolah && ` | Sekolah: ${sekolah}`}
-          </p>
+          <p className="text-sm text-gray-600">Login: <strong className="uppercase text-blue-600">{role}</strong> {sekolah && `| Sekolah: ${sekolah}`}</p>
         </div>
-        
         <div className="flex flex-wrap gap-2">
           {isPanitia && (
             <>
@@ -122,21 +122,18 @@ export default function Dashboard() {
                 <h3 className="font-bold text-lg mb-2">{ex.title}</h3>
                 <p className="text-sm mb-2">Status: <strong className={ex.is_open ? 'text-green-600' : 'text-red-600'}>{ex.is_open ? 'TERBUKA' : 'TERTUTUP'}</strong></p>
                 
-                <div className="mb-4 p-2 bg-yellow-100 rounded border border-yellow-200">
-                  <label className="text-xs font-bold text-yellow-800 block mb-1">Batas Min. Pengerjaan (Menit):</label>
-                  <input 
-                    type="number" 
-                    defaultValue={ex.minimum_minutes || 60} 
-                    onBlur={(e) => updateMinTime(ex.id, e.target.value)}
-                    className="w-full border p-1 rounded text-sm"
-                  />
-                  <span className="text-[10px] text-gray-500 mt-1 block">*Klik di luar kotak untuk menyimpan otomatis.</span>
+                <div className="grid grid-cols-2 gap-2 mb-4">
+                  <div className="p-2 bg-yellow-100 rounded border border-yellow-200">
+                    <label className="text-[10px] font-bold text-yellow-800 block mb-1">Min. Waktu (Menit)</label>
+                    <input type="number" defaultValue={ex.minimum_minutes || 60} onBlur={(e) => updateExamSetting(ex.id, 'minimum_minutes', e.target.value)} className="w-full border p-1 rounded text-sm" />
+                  </div>
+                  <div className="p-2 bg-blue-100 rounded border border-blue-200">
+                    <label className="text-[10px] font-bold text-blue-800 block mb-1">Token Ujian</label>
+                    <input type="text" defaultValue={ex.token || 'TOKEN123'} onBlur={(e) => updateExamSetting(ex.id, 'token', e.target.value)} className="w-full border p-1 rounded text-sm text-center font-mono font-bold uppercase" />
+                  </div>
                 </div>
 
-                <button 
-                  onClick={() => toggleExam(ex.id, ex.is_open)}
-                  className={`w-full py-2 rounded font-bold text-white ${ex.is_open ? 'bg-red-500 hover:bg-red-600' : 'bg-green-600 hover:bg-green-700'}`}
-                >
+                <button onClick={() => toggleExam(ex.id, ex.is_open)} className={`w-full py-2 rounded font-bold text-white ${ex.is_open ? 'bg-red-500 hover:bg-red-600' : 'bg-green-600 hover:bg-green-700'}`}>
                   {ex.is_open ? 'Tutup Ujian Ini' : 'Buka Ujian Ini'}
                 </button>
               </div>
@@ -170,52 +167,34 @@ export default function Dashboard() {
               <h2 className="text-xl font-bold text-blue-700">📡 Monitoring Siswa {sekolah}</h2>
               <div className="flex flex-wrap gap-4 mt-2 text-sm bg-gray-50 p-2 rounded border">
                 <span className="flex items-center gap-1"><span className="w-3 h-3 bg-gray-300 rounded-full inline-block"></span> Belum Login</span>
-                <span className="flex items-center gap-1"><span className="w-3 h-3 bg-green-500 rounded-full inline-block"></span> Sedang Mengerjakan</span>
-                <span className="flex items-center gap-1"><span className="w-3 h-3 bg-red-500 rounded-full inline-block animate-pulse"></span> Terkunci / Melanggar</span>
+                <span className="flex items-center gap-1"><span className="w-3 h-3 bg-green-500 rounded-full inline-block"></span> Mengerjakan</span>
+                <span className="flex items-center gap-1"><span className="w-3 h-3 bg-red-500 rounded-full inline-block animate-pulse"></span> Melanggar</span>
                 <span className="flex items-center gap-1"><span className="w-3 h-3 bg-blue-500 rounded-full inline-block"></span> Selesai</span>
               </div>
             </div>
             <span className="text-sm font-bold text-gray-600 bg-gray-200 px-3 py-1 rounded">Total: {siswaSekolah.length} Siswa</span>
           </div>
-          
           <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
             <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-gray-100 text-sm">
-                  <th className="p-3 border-b">Nama Siswa</th>
-                  <th className="p-3 border-b">ID Siswa</th>
-                  <th className="p-3 border-b text-center w-40">Status Ujian</th>
-                </tr>
-              </thead>
+              <thead><tr className="bg-gray-100 text-sm"><th className="p-3 border-b">Nama Siswa</th><th className="p-3 border-b">ID</th><th className="p-3 border-b text-center w-40">Status</th></tr></thead>
               <tbody>
                 {siswaSekolah.map((siswa) => {
                   const sesiSiswa = rows.find(r => r.user_id === siswa.id)
-                  let statusLabel = 'Belum Login'
-                  let statusColor = 'bg-gray-200 text-gray-700'
-                  
+                  let statusLabel = 'Belum Login', statusColor = 'bg-gray-200 text-gray-700'
                   if (sesiSiswa) {
-                    if (sesiSiswa.status === 'active') {
-                      statusLabel = 'Sedang Mengerjakan'
-                      statusColor = 'bg-green-100 text-green-700 font-bold border border-green-300'
-                    } else if (sesiSiswa.status === 'locked') {
-                      statusLabel = 'Terkunci (Pelanggaran)'
-                      statusColor = 'bg-red-100 text-red-700 font-bold border border-red-300 animate-pulse'
-                    } else if (sesiSiswa.status === 'finished') {
-                      statusLabel = 'Selesai'
-                      statusColor = 'bg-blue-100 text-blue-700 font-bold border border-blue-300'
-                    }
+                    if (sesiSiswa.status === 'active') { statusLabel = 'Mengerjakan'; statusColor = 'bg-green-100 text-green-700 font-bold border border-green-300' }
+                    else if (sesiSiswa.status === 'locked') { statusLabel = 'Melanggar'; statusColor = 'bg-red-100 text-red-700 font-bold border border-red-300 animate-pulse' }
+                    else if (sesiSiswa.status === 'finished') { statusLabel = 'Selesai'; statusColor = 'bg-blue-100 text-blue-700 font-bold border border-blue-300' }
                   }
                   return (
                     <tr key={siswa.id} className="border-b hover:bg-gray-50 text-sm">
                       <td className="p-3 font-medium">{siswa.full_name}</td>
                       <td className="p-3 text-gray-500 font-mono text-xs">{siswa.id.slice(0,8)}...</td>
-                      <td className="p-3 text-center">
-                        <span className={`px-3 py-1 rounded-full text-xs ${statusColor}`}>{statusLabel}</span>
-                      </td>
+                      <td className="p-3 text-center"><span className={`px-3 py-1 rounded-full text-xs ${statusColor}`}>{statusLabel}</span></td>
                     </tr>
                   )
                 })}
-                {siswaSekolah.length === 0 && <tr><td colSpan={3} className="p-4 text-center text-gray-500">Belum ada data siswa untuk sekolah ini.</td></tr>}
+                {siswaSekolah.length === 0 && <tr><td colSpan={3} className="p-4 text-center text-gray-500">Belum ada data siswa.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -226,14 +205,7 @@ export default function Dashboard() {
         <section className="mb-6 mt-10">
           <h2 className="text-blue-700 font-semibold mb-2">📊 Rekap Nilai Siswa</h2>
           <table className="w-full border">
-            <thead>
-              <tr className="bg-blue-50">
-                <th className="text-left p-2">Nama Siswa</th>
-                <th className="text-left p-2">Sekolah</th>
-                <th className="text-left p-2">Status</th>
-                <th className="text-left p-2">Nilai</th>
-              </tr>
-            </thead>
+            <thead><tr className="bg-blue-50"><th className="text-left p-2">Nama</th><th className="text-left p-2">Sekolah</th><th className="text-left p-2">Status</th><th className="text-left p-2">Nilai</th></tr></thead>
             <tbody>
               {done.map(r => (
                 <tr key={r.id} className="border-t bg-white">
@@ -243,7 +215,7 @@ export default function Dashboard() {
                   <td className="p-2 font-bold text-lg">{r.score !== null ? r.score : '-'}</td>
                 </tr>
               ))}
-              {done.length===0 && <tr className="bg-white"><td colSpan={4} className="p-4 text-gray-500 text-center">Belum ada siswa yang selesai ujian.</td></tr>}
+              {done.length===0 && <tr className="bg-white"><td colSpan={4} className="p-4 text-gray-500 text-center">Belum ada siswa selesai.</td></tr>}
             </tbody>
           </table>
         </section>
