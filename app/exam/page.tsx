@@ -11,7 +11,6 @@ type S = { id: string; status: 'active'|'locked'|'finished'; exam_id: string; st
 const LOCK_AFTER_MS = 30_000
 const POLL_ACTIVE_MS = 60_000
 const POLL_LOCKED_MS = 10_000
-const MINIMUM_MINUTES = 0 // Ubah ke 60 untuk ujian sungguhan
 
 const shuffleArray = (array: any[]) => {
   const arr = [...array]
@@ -30,12 +29,12 @@ export default function ExamPage() {
   const [showWarning, setShowWarning] = useState(false)
   const [warnLeft, setWarnLeft] = useState(30)
   
-  // State Identitas Siswa
   const [studentName, setStudentName] = useState('')
   const [studentSchool, setStudentSchool] = useState('')
 
   const [timeElapsed, setTimeElapsed] = useState(0)
   const [examDuration, setExamDuration] = useState(120)
+  const [minimumMinutes, setMinimumMinutes] = useState(60) // State baru dari DB
   const [currentIdx, setCurrentIdx] = useState(0)
   const [isSubmitting, setIsSubmitting] = useState(false)
   
@@ -52,7 +51,6 @@ export default function ExamPage() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return router.push('/')
 
-      // Ambil Identitas Siswa
       const { data: prof } = await supabase.from('profiles').select('full_name, sekolah').eq('id', user.id).single()
       if (prof) {
         setStudentName(prof.full_name)
@@ -63,6 +61,7 @@ export default function ExamPage() {
       if (!exam) return alert('Tidak ada ujian aktif')
       
       if (exam.duration_minutes) setExamDuration(exam.duration_minutes)
+      if (exam.minimum_minutes !== undefined) setMinimumMinutes(exam.minimum_minutes) // Ambil dari DB
       setExamId(exam.id)
 
       const { data: qs } = await supabase.from('questions_untuk_siswa').select('*').eq('exam_id', exam.id).order('number')
@@ -170,7 +169,7 @@ export default function ExamPage() {
 
   const handleSubmit = async () => {
     if (!session) return
-    if (Math.floor(timeElapsed / 60) < MINIMUM_MINUTES) return alert(`Minimal ${MINIMUM_MINUTES} menit.`)
+    if (Math.floor(timeElapsed / 60) < minimumMinutes) return alert(`Minimal pengerjaan adalah ${minimumMinutes} menit.`)
     if (Object.keys(answers).length < questions.length) return alert(`Masih ada soal yang belum dijawab!`)
     if (!confirm('Yakin ingin mengumpulkan?')) return
     setIsSubmitting(true)
@@ -191,7 +190,6 @@ export default function ExamPage() {
   if (!session && showWelcome) return (
     <main className="min-h-screen bg-gray-100 flex items-center justify-center p-6 select-none">
       <div className="bg-white p-8 rounded-lg shadow-lg max-w-2xl w-full">
-        {/* TAMPILAN NAMA & SEKOLAH DI INSTRUKSI */}
         <div className="bg-blue-600 text-white p-4 rounded-lg mb-6 text-center">
           <h2 className="text-xl font-bold">{studentName}</h2>
           <p className="text-blue-100">{studentSchool}</p>
@@ -201,7 +199,7 @@ export default function ExamPage() {
         <div className="space-y-4 mb-8 text-gray-700">
           <div className="flex items-start"><span className="text-xl mr-3">📝</span><p>Ujian ini terdiri dari <strong>{questions.length} soal</strong> Pilihan Ganda.</p></div>
           <div className="flex items-start"><span className="text-xl mr-3">⏱️</span><p>Waktu pengerjaan maksimal <strong>{examDuration} menit</strong>.</p></div>
-          <div className="flex items-start"><span className="text-xl mr-3">🔒</span><p>Minimal pengerjaan <strong>{MINIMUM_MINUTES} menit</strong>.</p></div>
+          <div className="flex items-start"><span className="text-xl mr-3">🔒</span><p>Minimal pengerjaan <strong>{minimumMinutes} menit</strong> sebelum bisa mengumpulkan.</p></div>
           <div className="flex items-start p-4 bg-red-50 border border-red-200 rounded-md mt-4">
             <span className="text-2xl mr-3">⚠️</span>
             <div><p className="font-bold text-red-700">PERINGATAN KERAS!</p><p className="text-red-600 text-sm">Dilarang berpindah tab. Sistem akan <strong>mengunci ujian</strong> jika Anda keluar lebih dari 30 detik.</p></div>
@@ -230,14 +228,11 @@ export default function ExamPage() {
     <main className="min-h-screen flex items-center justify-center bg-green-50 select-none">
       <div className="text-center p-8 bg-white rounded shadow max-w-md w-full border-4 border-green-500">
         <h1 className="text-3xl font-bold text-green-700 mb-2">Ujian Selesai!</h1>
-        
-        {/* TAMPILAN NAMA & SEKOLAH DI HASIL */}
         <div className="bg-gray-50 p-3 rounded mb-6 border">
           <p className="text-sm text-gray-600">Peserta:</p>
           <p className="font-bold text-lg">{studentName}</p>
           <p className="text-sm text-gray-500">{studentSchool}</p>
         </div>
-
         <div className="bg-green-100 p-6 rounded-lg mb-6 border border-green-300">
           <p className="text-sm text-green-800 mb-2">Nilai Anda:</p>
           <p className="text-6xl font-bold text-green-700">{session.score !== null ? session.score : '...'}</p>
@@ -249,6 +244,7 @@ export default function ExamPage() {
 
   const currentQ = questions[currentIdx]
   const timeRemainingSeconds = (examDuration * 60) - timeElapsed
+  const isTimeUp = Math.floor(timeElapsed / 60) >= minimumMinutes
 
   return (
     <main className="p-6 max-w-5xl mx-auto flex flex-col md:flex-row gap-6 select-none">
@@ -263,7 +259,6 @@ export default function ExamPage() {
 
       <div className="flex-1">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 bg-gray-100 p-4 rounded shadow-sm gap-2">
-          {/* TAMPILAN NAMA & SEKOLAH DI HEADER UJIAN */}
           <div>
             <h1 className="text-lg font-bold text-gray-800">{studentName}</h1>
             <p className="text-xs text-gray-500">{studentSchool}</p>
@@ -300,9 +295,10 @@ export default function ExamPage() {
               <button key={q.id} onClick={() => setCurrentIdx(i)} className={`h-10 w-full rounded font-bold text-sm transition ${currentIdx === i ? 'ring-2 ring-blue-600' : ''} ${answers[q.id] ? 'bg-green-500 text-white' : 'bg-red-500 text-white'}`}>{i + 1}</button>
             ))}
           </div>
-          <button onClick={handleSubmit} disabled={isSubmitting} className={`w-full py-3 rounded font-bold text-white transition ${(Math.floor(timeElapsed / 60) < MINIMUM_MINUTES || Object.keys(answers).length < questions.length) ? 'bg-gray-400 cursor-not-allowed' : 'bg-black hover:bg-gray-800'}`}>
+          <button onClick={handleSubmit} disabled={isSubmitting} className={`w-full py-3 rounded font-bold text-white transition ${(!isTimeUp || Object.keys(answers).length < questions.length) ? 'bg-gray-400 cursor-not-allowed' : 'bg-black hover:bg-gray-800'}`}>
             {isSubmitting ? 'Mengirim...' : 'Kumpulkan Ujian'}
           </button>
+          {!isTimeUp && <p className="text-xs text-red-600 mt-2 text-center">Minimal pengerjaan {minimumMinutes} menit. Sisa waktu tunggu: {minimumMinutes - Math.floor(timeElapsed / 60)} menit.</p>}
         </div>
       </div>
     </main>
