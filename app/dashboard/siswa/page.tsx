@@ -15,10 +15,7 @@ export default function ManajemenUser() {
   const [loading, setLoading] = useState(false)
   const [msg, setMsg] = useState('')
   
-  // State Import
   const [text, setText] = useState('')
-
-  // State Edit
   const [editId, setEditId] = useState<string | null>(null)
   const [editName, setEditName] = useState('')
   const [editSchool, setEditSchool] = useState('')
@@ -51,7 +48,7 @@ export default function ManajemenUser() {
   }
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Hapus akun ini permanen?')) return
+    if (!confirm('Hapus akun ini permanen? Siswa tidak akan bisa login lagi.')) return
     setLoading(true)
     await fetch('/api/admin/create-users', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: id }) })
     setLoading(false)
@@ -59,7 +56,7 @@ export default function ManajemenUser() {
   }
 
   const handleResetSession = async (userId: string) => {
-    if (!confirm('Reset sesi ujian user ini? Dia harus mengerjakan dari awal.')) return
+    if (!confirm('Reset sesi ujian user ini? Dia harus mengerjakan dari awal dan nilai lamanya akan hilang.')) return
     await supabase.from('sessions').delete().eq('user_id', userId)
     alert('Sesi berhasil direset.')
   }
@@ -81,9 +78,19 @@ export default function ManajemenUser() {
 
   return (
     <main className="p-6 max-w-6xl mx-auto">
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex justify-between items-center mb-4">
         <h1 className="text-2xl font-bold">Manajemen Akun</h1>
         <button onClick={() => router.push('/dashboard')} className="bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded font-medium">← Kembali ke Dashboard</button>
+      </div>
+
+      {/* KOTAK PANDUAN TOMBOL */}
+      <div className="bg-blue-50 border border-blue-200 p-4 rounded-lg mb-6 text-sm text-blue-900">
+        <h3 className="font-bold mb-2">💡 Panduan Tombol Aksi:</h3>
+        <ul className="list-disc pl-5 space-y-1">
+          <li><strong className="text-orange-600">Reset:</strong> Menghapus riwayat ujian siswa. Gunakan jika siswa ingin mengulang ujian dari awal (nilai lama akan hilang).</li>
+          <li><strong className="text-blue-600">Edit:</strong> Memperbaiki salah ketik nama atau asal sekolah siswa.</li>
+          <li><strong className="text-red-600">Hapus:</strong> Menghapus akun siswa secara permanen dari sistem. Gunakan untuk akun ganda atau batal ikut ujian.</li>
+        </ul>
       </div>
 
       {msg && <div className="p-3 mb-4 bg-green-100 text-green-800 rounded">{msg}</div>}

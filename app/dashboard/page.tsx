@@ -32,15 +32,13 @@ export default function Dashboard() {
       }
     }
 
-    // 1. Ambil Data Sesi (Hanya untuk role 'siswa' agar dashboard bersih dari akun admin/pengawas)
     const { data: sData } = await supabase
       .from('sessions')
       .select('id, status, locked_at, user_id, score, profiles!inner(full_name, sekolah, role)')
-      .eq('profiles.role', 'siswa') // <-- Filter rekap nilai
+      .eq('profiles.role', 'siswa')
       .order('locked_at', { ascending: false, nullsFirst: false })
     setRows((sData as any) || [])
 
-    // 2. Jika Pengawas, ambil daftar siswa
     if (currentRole === 'pengawas' && currentSekolah) {
       const { data: siswaData, error: siswaError } = await supabase
         .from('profiles')
@@ -49,14 +47,11 @@ export default function Dashboard() {
         .ilike('sekolah', currentSekolah.trim())
         .order('full_name')
       
-      if (siswaError) {
-        console.error("GAGAL AMBIL SISWA:", siswaError.message)
-      } else {
-        if (siswaData) setSiswaSekolah(siswaData as Siswa[])
+      if (!siswaError && siswaData) {
+        setSiswaSekolah(siswaData as Siswa[])
       }
     }
 
-    // 3. Ambil Daftar Ujian
     const { data: eData } = await supabase.from('exams').select('*').order('title')
     if (eData) setExams(eData)
   }, [])
@@ -163,10 +158,20 @@ export default function Dashboard() {
 
       {isPengawas && (
         <section className="mb-6 mt-10">
-          <div className="flex justify-between items-end mb-2">
-            <h2 className="text-blue-700 font-semibold">📡 Monitoring Siswa {sekolah}</h2>
-            <span className="text-sm text-gray-500">Total: {siswaSekolah.length} Siswa</span>
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-4 gap-2">
+            <div>
+              <h2 className="text-xl font-bold text-blue-700">📡 Monitoring Siswa {sekolah}</h2>
+              {/* PANDUAN WARNA STATUS */}
+              <div className="flex flex-wrap gap-4 mt-2 text-sm bg-gray-50 p-2 rounded border">
+                <span className="flex items-center gap-1"><span className="w-3 h-3 bg-gray-300 rounded-full inline-block"></span> Belum Login</span>
+                <span className="flex items-center gap-1"><span className="w-3 h-3 bg-green-500 rounded-full inline-block"></span> Sedang Mengerjakan</span>
+                <span className="flex items-center gap-1"><span className="w-3 h-3 bg-red-500 rounded-full inline-block animate-pulse"></span> Terkunci / Melanggar</span>
+                <span className="flex items-center gap-1"><span className="w-3 h-3 bg-blue-500 rounded-full inline-block"></span> Selesai</span>
+              </div>
+            </div>
+            <span className="text-sm font-bold text-gray-600 bg-gray-200 px-3 py-1 rounded">Total: {siswaSekolah.length} Siswa</span>
           </div>
+          
           <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
             <table className="w-full text-left border-collapse">
               <thead>
