@@ -28,7 +28,7 @@ export default function ManajemenUser() {
 
   useEffect(() => { loadData() }, [loadData])
 
-  const handleImport = async () => {
+    const handleImport = async () => {
     if (!text.trim()) return alert('Data kosong!')
     setLoading(true)
     const lines = text.trim().split('\n')
@@ -41,7 +41,18 @@ export default function ManajemenUser() {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ users: payload })
     })
     const result = await res.json()
-    setMsg(result.success ? `Berhasil buat ${result.successCount} akun.` : `Gagal: ${result.error}`)
+    
+    if (result.success) {
+      if (result.errors && result.errors.length > 0) {
+        alert(`Berhasil: ${result.successCount} akun. Gagal: ${result.errors.length}.\n\nError:\n${result.errors.join('\n')}`)
+        setMsg(`Berhasil: ${result.successCount}, Gagal: ${result.errors.length}`)
+      } else {
+        setMsg(`Berhasil membuat ${result.successCount} akun.`)
+      }
+    } else {
+      setMsg(`Gagal: ${result.error}`)
+    }
+    
     setText('')
     setLoading(false)
     loadData()
