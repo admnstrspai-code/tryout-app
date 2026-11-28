@@ -6,7 +6,7 @@ import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 
 type Row = { id: string; status: string; locked_at: string|null; user_id: string; profiles: { full_name: string; sekolah: string }; score: number|null }
-type Exam = { id: string; title: string; is_open: boolean }
+type Exam = { id: string; title: string; is_open: boolean; minimum_minutes: number }
 type Siswa = { id: string; full_name: string }
 
 export default function Dashboard() {
@@ -40,16 +40,13 @@ export default function Dashboard() {
     setRows((sData as any) || [])
 
     if (currentRole === 'pengawas' && currentSekolah) {
-      const { data: siswaData, error: siswaError } = await supabase
+      const { data: siswaData } = await supabase
         .from('profiles')
         .select('id, full_name')
         .eq('role', 'siswa')
         .ilike('sekolah', currentSekolah.trim())
         .order('full_name')
-      
-      if (!siswaError && siswaData) {
-        setSiswaSekolah(siswaData as Siswa[])
-      }
+      if (siswaData) setSiswaSekolah(siswaData as Siswa[])
     }
 
     const { data: eData } = await supabase.from('exams').select('*').order('title')
@@ -63,19 +60,22 @@ export default function Dashboard() {
   }, [loadData])
 
   const toggleExam = async (id: string, currentStatus: boolean) => {
-    if (currentStatus) {
-      if (!confirm('Tutup ujian ini? Siswa tidak akan bisa masuk lagi.')) return
-    }
-    if (!currentStatus) {
-      await supabase.from('exams').update({ is_open: false }).neq('id', '00000000-0000-0000-0000-000000000000')
-    }
+    if (currentStatus && !confirm('Tutup ujian ini? Siswa tidak akan bisa masuk lagi.')) return
+    if (!currentStatus) await supabase.from('exams').update({ is_open: false }).neq('id', '00000000-0000-0000-0000-000000000000')
     await supabase.from('exams').update({ is_open: !currentStatus }).eq('id', id)
     loadData()
   }
 
+  const updateMinTime = async (id: string, newMin: string) => {
+    const val = parseInt(newMin)
+    if (isNaN(val) || val < 0) return alert('Masukkan angka yang valid')
+    await supabase.from('exams').update({ minimum_minutes: val }).eq('id', id)
+    alert(`Batas waktu minimum diubah menjadi ${val} menit.`)
+    loadData()
+  }
+
   const unlock = async (id: string) => {
-    const yakin = confirm('Yakin ingin membuka kunci siswa ini?')
-    if (yakin) {
+    if (confirm('Yakin ingin membuka kunci siswa ini?')) {
       const { error } = await supabase.rpc('unlock_session', { p_session_id: id })
       if (error) alert(error.message)
       else loadData()
@@ -107,13 +107,8 @@ export default function Dashboard() {
               <button onClick={() => router.push('/dashboard/siswa')} className="bg-green-600 text-white px-4 py-2 rounded shadow text-sm font-medium">👥 Import Siswa</button>
             </>
           )}
-          
           <button onClick={() => router.push('/dashboard/rekap')} className="bg-orange-500 text-white px-4 py-2 rounded shadow text-sm font-medium">🏆 Rekap Nilai</button>
-          
-          {isPanitia && (
-            <button onClick={() => router.push('/dashboard/analisis')} className="bg-blue-600 text-white px-4 py-2 rounded shadow text-sm font-medium">📊 Analisis Butir</button>
-          )}
-          
+          {isPanitia && <button onClick={() => router.push('/dashboard/analisis')} className="bg-blue-600 text-white px-4 py-2 rounded shadow text-sm font-medium">📊 Analisis Butir</button>}
           <button onClick={() => { supabase.auth.signOut(); router.push('/') }} className="bg-red-600 text-white px-4 py-2 rounded shadow text-sm font-medium">Logout</button>
         </div>
       </div>
@@ -125,7 +120,19 @@ export default function Dashboard() {
             {exams.map(ex => (
               <div key={ex.id} className={`p-4 rounded border-2 bg-white ${ex.is_open ? 'border-green-500' : 'border-gray-300'}`}>
                 <h3 className="font-bold text-lg mb-2">{ex.title}</h3>
-                <p className="text-sm mb-4">Status: <strong className={ex.is_open ? 'text-green-600' : 'text-red-600'}>{ex.is_open ? 'TERBUKA' : 'TERTUTUP'}</strong></p>
+                <p className="text-sm mb-2">Status: <strong className={ex.is_open ? 'text-green-600' : 'text-red-600'}>{ex.is_open ? 'TERBUKA' : 'TERTUTUP'}</strong></p>
+                
+                <div className="mb-4 p-2 bg-yellow-100 rounded border border-yellow-200">
+                  <label className="text-xs font-bold text-yellow-800 block mb-1">Batas Min. Pengerjaan (Menit):</label>
+                  <input 
+                    type="number" 
+                    defaultValue={ex.minimum_minutes || 60} 
+                    onBlur={(e) => updateMinTime(ex.id, e.target.value)}
+                    className="w-full border p-1 rounded text-sm"
+                  />
+                  <span className="text-[10px] text-gray-500 mt-1 block">*Klik di luar kotak untuk menyimpan otomatis.</span>
+                </div>
+
                 <button 
                   onClick={() => toggleExam(ex.id, ex.is_open)}
                   className={`w-full py-2 rounded font-bold text-white ${ex.is_open ? 'bg-red-500 hover:bg-red-600' : 'bg-green-600 hover:bg-green-700'}`}
@@ -161,7 +168,6 @@ export default function Dashboard() {
           <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-4 gap-2">
             <div>
               <h2 className="text-xl font-bold text-blue-700">📡 Monitoring Siswa {sekolah}</h2>
-              {/* PANDUAN WARNA STATUS */}
               <div className="flex flex-wrap gap-4 mt-2 text-sm bg-gray-50 p-2 rounded border">
                 <span className="flex items-center gap-1"><span className="w-3 h-3 bg-gray-300 rounded-full inline-block"></span> Belum Login</span>
                 <span className="flex items-center gap-1"><span className="w-3 h-3 bg-green-500 rounded-full inline-block"></span> Sedang Mengerjakan</span>
@@ -199,22 +205,17 @@ export default function Dashboard() {
                       statusColor = 'bg-blue-100 text-blue-700 font-bold border border-blue-300'
                     }
                   }
-
                   return (
                     <tr key={siswa.id} className="border-b hover:bg-gray-50 text-sm">
                       <td className="p-3 font-medium">{siswa.full_name}</td>
                       <td className="p-3 text-gray-500 font-mono text-xs">{siswa.id.slice(0,8)}...</td>
                       <td className="p-3 text-center">
-                        <span className={`px-3 py-1 rounded-full text-xs ${statusColor}`}>
-                          {statusLabel}
-                        </span>
+                        <span className={`px-3 py-1 rounded-full text-xs ${statusColor}`}>{statusLabel}</span>
                       </td>
                     </tr>
                   )
                 })}
-                {siswaSekolah.length === 0 && (
-                  <tr><td colSpan={3} className="p-4 text-center text-gray-500">Belum ada data siswa untuk sekolah ini.</td></tr>
-                )}
+                {siswaSekolah.length === 0 && <tr><td colSpan={3} className="p-4 text-center text-gray-500">Belum ada data siswa untuk sekolah ini.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -247,7 +248,6 @@ export default function Dashboard() {
           </table>
         </section>
       )}
-
     </main>
   )
 }
