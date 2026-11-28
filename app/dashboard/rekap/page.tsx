@@ -38,11 +38,12 @@ export default function RekapNilai() {
         }
       }
 
-      // 2. Ambil data nilai
+      // 2. Ambil data nilai (HANYA UNTUK ROLE 'siswa')
       const { data: sData } = await supabase
         .from('sessions')
-        .select('id, score, profiles(full_name, sekolah)')
+        .select('id, score, profiles!inner(full_name, sekolah, role)')
         .eq('status', 'finished')
+        .eq('profiles.role', 'siswa') // <-- FILTER AGAR PENGAWAS/ADMIN TIDAK MASUK
         .order('score', { ascending: false })
 
       if (sData) setData(sData as any)

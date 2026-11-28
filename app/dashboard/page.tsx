@@ -32,25 +32,31 @@ export default function Dashboard() {
       }
     }
 
-    // Data Sesi
+    // 1. Ambil Data Sesi (Hanya untuk role 'siswa' agar dashboard bersih dari akun admin/pengawas)
     const { data: sData } = await supabase
       .from('sessions')
-      .select('id, status, locked_at, user_id, score, profiles(full_name, sekolah)')
+      .select('id, status, locked_at, user_id, score, profiles!inner(full_name, sekolah, role)')
+      .eq('profiles.role', 'siswa') // <-- Filter rekap nilai
       .order('locked_at', { ascending: false, nullsFirst: false })
     setRows((sData as any) || [])
 
-    // Data Siswa untuk Pengawas
+    // 2. Jika Pengawas, ambil daftar siswa
     if (currentRole === 'pengawas' && currentSekolah) {
-      const { data: siswaData } = await supabase
+      const { data: siswaData, error: siswaError } = await supabase
         .from('profiles')
         .select('id, full_name')
         .eq('role', 'siswa')
         .ilike('sekolah', currentSekolah.trim())
         .order('full_name')
-      if (siswaData) setSiswaSekolah(siswaData as Siswa[])
+      
+      if (siswaError) {
+        console.error("GAGAL AMBIL SISWA:", siswaError.message)
+      } else {
+        if (siswaData) setSiswaSekolah(siswaData as Siswa[])
+      }
     }
 
-    // Daftar Ujian
+    // 3. Ambil Daftar Ujian
     const { data: eData } = await supabase.from('exams').select('*').order('title')
     if (eData) setExams(eData)
   }, [])
@@ -62,17 +68,23 @@ export default function Dashboard() {
   }, [loadData])
 
   const toggleExam = async (id: string, currentStatus: boolean) => {
-    if (currentStatus && !confirm('Tutup ujian ini? Siswa tidak akan bisa masuk lagi.')) return
-    if (!currentStatus) await supabase.from('exams').update({ is_open: false }).neq('id', '00000000-0000-0000-0000-000000000000')
+    if (currentStatus) {
+      if (!confirm('Tutup ujian ini? Siswa tidak akan bisa masuk lagi.')) return
+    }
+    if (!currentStatus) {
+      await supabase.from('exams').update({ is_open: false }).neq('id', '00000000-0000-0000-0000-000000000000')
+    }
     await supabase.from('exams').update({ is_open: !currentStatus }).eq('id', id)
     loadData()
   }
 
   const unlock = async (id: string) => {
-    if (!confirm('Yakin ingin membuka kunci siswa ini?')) return
-    const { error } = await supabase.rpc('unlock_session', { p_session_id: id })
-    if (error) alert(error.message)
-    else loadData()
+    const yakin = confirm('Yakin ingin membuka kunci siswa ini?')
+    if (yakin) {
+      const { error } = await supabase.rpc('unlock_session', { p_session_id: id })
+      if (error) alert(error.message)
+      else loadData()
+    }
   }
 
   const locked = rows.filter(r => r.status === 'locked')
@@ -88,7 +100,7 @@ export default function Dashboard() {
         <div>
           <h1 className="text-2xl font-bold">Dashboard Pengawas</h1>
           <p className="text-sm text-gray-600">
-            Login: <strong className="uppercase text-blue-600">{role}</strong> 
+            Login sebagai: <strong className="uppercase text-blue-600">{role}</strong> 
             {sekolah && ` | Sekolah: ${sekolah}`}
           </p>
         </div>
@@ -103,7 +115,7 @@ export default function Dashboard() {
           
           <button onClick={() => router.push('/dashboard/rekap')} className="bg-orange-500 text-white px-4 py-2 rounded shadow text-sm font-medium">🏆 Rekap Nilai</button>
           
-          {isPengawas && (
+          {isPanitia && (
             <button onClick={() => router.push('/dashboard/analisis')} className="bg-blue-600 text-white px-4 py-2 rounded shadow text-sm font-medium">📊 Analisis Butir</button>
           )}
           
@@ -111,7 +123,6 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* KONTROL UJIAN: HANYA SUPER ADMIN */}
       {isSuperAdmin && (
         <section className="mb-8 p-4 bg-yellow-50 border border-yellow-300 rounded-lg">
           <h2 className="font-bold text-lg mb-4 text-yellow-800">👑 Kontrol Status Ujian (Super Admin Only)</h2>
@@ -120,7 +131,10 @@ export default function Dashboard() {
               <div key={ex.id} className={`p-4 rounded border-2 bg-white ${ex.is_open ? 'border-green-500' : 'border-gray-300'}`}>
                 <h3 className="font-bold text-lg mb-2">{ex.title}</h3>
                 <p className="text-sm mb-4">Status: <strong className={ex.is_open ? 'text-green-600' : 'text-red-600'}>{ex.is_open ? 'TERBUKA' : 'TERTUTUP'}</strong></p>
-                <button onClick={() => toggleExam(ex.id, ex.is_open)} className={`w-full py-2 rounded font-bold text-white ${ex.is_open ? 'bg-red-500' : 'bg-green-600'}`}>
+                <button 
+                  onClick={() => toggleExam(ex.id, ex.is_open)}
+                  className={`w-full py-2 rounded font-bold text-white ${ex.is_open ? 'bg-red-500 hover:bg-red-600' : 'bg-green-600 hover:bg-green-700'}`}
+                >
                   {ex.is_open ? 'Tutup Ujian Ini' : 'Buka Ujian Ini'}
                 </button>
               </div>
@@ -129,7 +143,6 @@ export default function Dashboard() {
         </section>
       )}
 
-      {/* SISWA TERKUNCI */}
       <section className="mb-6">
         <h2 className="text-red-700 font-semibold mb-2">🔴 Siswa Terkunci ({locked.length})</h2>
         <table className="w-full border">
@@ -148,7 +161,6 @@ export default function Dashboard() {
         </table>
       </section>
 
-      {/* MONITORING SISWA: HANYA PENGAWAS */}
       {isPengawas && (
         <section className="mb-6 mt-10">
           <div className="flex justify-between items-end mb-2">
@@ -157,7 +169,13 @@ export default function Dashboard() {
           </div>
           <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
             <table className="w-full text-left border-collapse">
-              <thead><tr className="bg-gray-100 text-sm"><th className="p-3 border-b">Nama Siswa</th><th className="p-3 border-b">ID</th><th className="p-3 border-b text-center w-40">Status Ujian</th></tr></thead>
+              <thead>
+                <tr className="bg-gray-100 text-sm">
+                  <th className="p-3 border-b">Nama Siswa</th>
+                  <th className="p-3 border-b">ID Siswa</th>
+                  <th className="p-3 border-b text-center w-40">Status Ujian</th>
+                </tr>
+              </thead>
               <tbody>
                 {siswaSekolah.map((siswa) => {
                   const sesiSiswa = rows.find(r => r.user_id === siswa.id)
@@ -165,31 +183,51 @@ export default function Dashboard() {
                   let statusColor = 'bg-gray-200 text-gray-700'
                   
                   if (sesiSiswa) {
-                    if (sesiSiswa.status === 'active') { statusLabel = 'Mengerjakan'; statusColor = 'bg-green-100 text-green-700 font-bold border border-green-300' }
-                    else if (sesiSiswa.status === 'locked') { statusLabel = 'Terkunci'; statusColor = 'bg-red-100 text-red-700 font-bold border border-red-300 animate-pulse' }
-                    else if (sesiSiswa.status === 'finished') { statusLabel = 'Selesai'; statusColor = 'bg-blue-100 text-blue-700 font-bold border border-blue-300' }
+                    if (sesiSiswa.status === 'active') {
+                      statusLabel = 'Sedang Mengerjakan'
+                      statusColor = 'bg-green-100 text-green-700 font-bold border border-green-300'
+                    } else if (sesiSiswa.status === 'locked') {
+                      statusLabel = 'Terkunci (Pelanggaran)'
+                      statusColor = 'bg-red-100 text-red-700 font-bold border border-red-300 animate-pulse'
+                    } else if (sesiSiswa.status === 'finished') {
+                      statusLabel = 'Selesai'
+                      statusColor = 'bg-blue-100 text-blue-700 font-bold border border-blue-300'
+                    }
                   }
+
                   return (
                     <tr key={siswa.id} className="border-b hover:bg-gray-50 text-sm">
                       <td className="p-3 font-medium">{siswa.full_name}</td>
                       <td className="p-3 text-gray-500 font-mono text-xs">{siswa.id.slice(0,8)}...</td>
-                      <td className="p-3 text-center"><span className={`px-3 py-1 rounded-full text-xs ${statusColor}`}>{statusLabel}</span></td>
+                      <td className="p-3 text-center">
+                        <span className={`px-3 py-1 rounded-full text-xs ${statusColor}`}>
+                          {statusLabel}
+                        </span>
+                      </td>
                     </tr>
                   )
                 })}
-                {siswaSekolah.length === 0 && <tr><td colSpan={3} className="p-4 text-center text-gray-500">Belum ada data siswa.</td></tr>}
+                {siswaSekolah.length === 0 && (
+                  <tr><td colSpan={3} className="p-4 text-center text-gray-500">Belum ada data siswa untuk sekolah ini.</td></tr>
+                )}
               </tbody>
             </table>
           </div>
         </section>
       )}
 
-      {/* REKAP NILAI: HANYA PANITIA/ADMIN */}
       {isPanitia && (
         <section className="mb-6 mt-10">
-          <h2 className="text-blue-700 font-semibold mb-2">📊 Rekap Nilai Siswa (Semua Sekolah)</h2>
+          <h2 className="text-blue-700 font-semibold mb-2">📊 Rekap Nilai Siswa</h2>
           <table className="w-full border">
-            <thead><tr className="bg-blue-50"><th className="text-left p-2">Nama Siswa</th><th className="text-left p-2">Sekolah</th><th className="text-left p-2">Status</th><th className="text-left p-2">Nilai</th></tr></thead>
+            <thead>
+              <tr className="bg-blue-50">
+                <th className="text-left p-2">Nama Siswa</th>
+                <th className="text-left p-2">Sekolah</th>
+                <th className="text-left p-2">Status</th>
+                <th className="text-left p-2">Nilai</th>
+              </tr>
+            </thead>
             <tbody>
               {done.map(r => (
                 <tr key={r.id} className="border-t bg-white">
@@ -204,6 +242,7 @@ export default function Dashboard() {
           </table>
         </section>
       )}
+
     </main>
   )
 }

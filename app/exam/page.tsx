@@ -11,9 +11,8 @@ type S = { id: string; status: 'active'|'locked'|'finished'; exam_id: string; st
 const LOCK_AFTER_MS = 30_000
 const POLL_ACTIVE_MS = 60_000
 const POLL_LOCKED_MS = 10_000
-const MINIMUM_MINUTES = 60 // Ingat: Ubah ke 0 jika ingin uji coba cepat
+const MINIMUM_MINUTES = 0 // Ubah ke 60 untuk ujian sungguhan
 
-// Fungsi untuk mengacak array (Fisher-Yates Shuffle)
 const shuffleArray = (array: any[]) => {
   const arr = [...array]
   for (let i = arr.length - 1; i > 0; i--) {
@@ -31,6 +30,10 @@ export default function ExamPage() {
   const [showWarning, setShowWarning] = useState(false)
   const [warnLeft, setWarnLeft] = useState(30)
   
+  // State Identitas Siswa
+  const [studentName, setStudentName] = useState('')
+  const [studentSchool, setStudentSchool] = useState('')
+
   const [timeElapsed, setTimeElapsed] = useState(0)
   const [examDuration, setExamDuration] = useState(120)
   const [currentIdx, setCurrentIdx] = useState(0)
@@ -39,18 +42,22 @@ export default function ExamPage() {
   const [showWelcome, setShowWelcome] = useState(true)
   const [examId, setExamId] = useState<string>('')
   const [isStarting, setIsStarting] = useState(false)
-
-  // State untuk menyimpan urutan pilihan A, B, C, D yang sudah diacak per soal
   const [shuffledOptions, setShuffledOptions] = useState<string[]>([])
 
   const hideTimer = useRef<number | null>(null)
   const warnInterval = useRef<number | null>(null)
 
-  // 1. INIT: Ambil Data & Acak Soal
   useEffect(() => {
     (async () => {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return router.push('/')
+
+      // Ambil Identitas Siswa
+      const { data: prof } = await supabase.from('profiles').select('full_name, sekolah').eq('id', user.id).single()
+      if (prof) {
+        setStudentName(prof.full_name)
+        setStudentSchool(prof.sekolah)
+      }
 
       const { data: exam } = await supabase.from('exams').select('*').eq('is_open', true).limit(1).single()
       if (!exam) return alert('Tidak ada ujian aktif')
@@ -59,11 +66,7 @@ export default function ExamPage() {
       setExamId(exam.id)
 
       const { data: qs } = await supabase.from('questions_untuk_siswa').select('*').eq('exam_id', exam.id).order('number')
-      
-      // ACAK SOAL: Kita gunakan shuffleArray di sini
-      if (qs) {
-        setQuestions(shuffleArray(qs) as Q[])
-      }
+      if (qs) setQuestions(shuffleArray(qs) as Q[])
 
       const { data: sess } = await supabase.from('sessions').select('*').eq('user_id', user.id).eq('exam_id', exam.id).maybeSingle()
       
@@ -78,15 +81,10 @@ export default function ExamPage() {
     })()
   }, [router])
 
-  // 2. ACAK PILIHAN JAWABAN & BLOKIR KLIK KANAN
   useEffect(() => {
-    // Acak urutan A, B, C, D setiap kali soal berubah
     setShuffledOptions(shuffleArray(['A', 'B', 'C', 'D']))
-
-    // Blokir Klik Kanan & Copy
     const handleContextMenu = (e: MouseEvent) => e.preventDefault()
     const handleCopy = (e: ClipboardEvent) => e.preventDefault()
-    
     document.addEventListener('contextmenu', handleContextMenu)
     document.addEventListener('copy', handleCopy)
     return () => {
@@ -98,12 +96,8 @@ export default function ExamPage() {
   const handleStartExam = async () => {
     setIsStarting(true)
     try {
-      if (document.documentElement.requestFullscreen) {
-        await document.documentElement.requestFullscreen()
-      }
-    } catch (err) {
-      console.log("Fullscreen ditolak")
-    }
+      if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen()
+    } catch (err) {}
 
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
@@ -116,24 +110,16 @@ export default function ExamPage() {
     setIsStarting(false)
   }
 
-  // 3. TIMER & AUTO-SUBMIT
   useEffect(() => {
     if (!session || session.status !== 'active') return
     const startTime = new Date(session.started_at).getTime()
     const maxSeconds = examDuration * 60
-
     const interval = setInterval(() => {
-      const now = new Date().getTime()
-      const diffInSeconds = Math.floor((now - startTime) / 1000)
+      const diffInSeconds = Math.floor((new Date().getTime() - startTime) / 1000)
       setTimeElapsed(diffInSeconds)
-
       if (diffInSeconds >= maxSeconds) {
         clearInterval(interval)
-        supabase.from('sessions').update({ 
-          status: 'finished', 
-          finished_at: new Date().toISOString(),
-          duration_seconds: diffInSeconds
-        }).eq('id', session.id).then(() => {
+        supabase.from('sessions').update({ status: 'finished', finished_at: new Date().toISOString(), duration_seconds: diffInSeconds }).eq('id', session.id).then(() => {
           setSession(s => s ? { ...s, status: 'finished' } : s)
         })
       }
@@ -141,7 +127,6 @@ export default function ExamPage() {
     return () => clearInterval(interval)
   }, [session, examDuration])
 
-  // 4. DETEKSI PINDAH TAB
   useEffect(() => {
     if (!session || session.status !== 'active') return
     const onVis = () => {
@@ -167,15 +152,12 @@ export default function ExamPage() {
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [session])
 
-  // 5. POLLING STATUS
   useEffect(() => {
     if (!session) return
     const interval = session.status === 'locked' ? POLL_LOCKED_MS : POLL_ACTIVE_MS
     const id = setInterval(async () => {
       const { data } = await supabase.from('sessions').select('status').eq('id', session.id).single()
-      if (data?.status && data.status !== session.status) {
-        setSession(s => s ? { ...s, status: data.status } : s)
-      }
+      if (data?.status && data.status !== session.status) setSession(s => s ? { ...s, status: data.status } : s)
     }, interval)
     return () => clearInterval(id)
   }, [session])
@@ -183,37 +165,18 @@ export default function ExamPage() {
   const saveAnswer = useCallback(async (qid: string, choice: string) => {
     if (!session) return
     setAnswers(a => ({ ...a, [qid]: choice }))
-    await supabase.from('answers').upsert(
-      { session_id: session.id, question_id: qid, choice, updated_at: new Date().toISOString() },
-      { onConflict: 'session_id,question_id' }
-    )
+    await supabase.from('answers').upsert({ session_id: session.id, question_id: qid, choice, updated_at: new Date().toISOString() }, { onConflict: 'session_id,question_id' })
   }, [session])
 
   const handleSubmit = async () => {
     if (!session) return
-    const minutesElapsed = Math.floor(timeElapsed / 60)
-    if (minutesElapsed < MINIMUM_MINUTES) {
-      alert(`Anda baru mengerjakan ${minutesElapsed} menit. Minimal ${MINIMUM_MINUTES} menit.`)
-      return
-    }
-    const answeredCount = Object.keys(answers).length
-    if (answeredCount < questions.length) {
-      alert(`Masih ada ${questions.length - answeredCount} soal yang belum dijawab!`)
-      return
-    }
-    if (!confirm('Semua soal sudah dijawab. Yakin ingin mengumpulkan?')) return
+    if (Math.floor(timeElapsed / 60) < MINIMUM_MINUTES) return alert(`Minimal ${MINIMUM_MINUTES} menit.`)
+    if (Object.keys(answers).length < questions.length) return alert(`Masih ada soal yang belum dijawab!`)
+    if (!confirm('Yakin ingin mengumpulkan?')) return
     setIsSubmitting(true)
-
-    const { error } = await supabase.from('sessions').update({ 
-      status: 'finished', 
-      finished_at: new Date().toISOString(),
-      duration_seconds: timeElapsed
-    }).eq('id', session.id)
-
-    if (error) {
-      alert('Gagal mengumpulkan: ' + error.message)
-      setIsSubmitting(false)
-    } else {
+    const { error } = await supabase.from('sessions').update({ status: 'finished', finished_at: new Date().toISOString(), duration_seconds: timeElapsed }).eq('id', session.id)
+    if (error) { alert(error.message); setIsSubmitting(false) } 
+    else {
       const { data: updatedSess } = await supabase.from('sessions').select('*').eq('id', session.id).single()
       if (updatedSess) setSession(updatedSess as S)
       if (document.fullscreenElement) document.exitFullscreen()
@@ -221,39 +184,31 @@ export default function ExamPage() {
   }
 
   const formatRemainingTime = () => {
-    const totalSeconds = examDuration * 60
-    const remaining = Math.max(0, totalSeconds - timeElapsed)
-    const h = Math.floor(remaining / 3600)
-    const m = Math.floor((remaining % 3600) / 60)
-    const s = remaining % 60
-    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
+    const remaining = Math.max(0, (examDuration * 60) - timeElapsed)
+    return `${Math.floor(remaining / 3600).toString().padStart(2, '0')}:${Math.floor((remaining % 3600) / 60).toString().padStart(2, '0')}:${(remaining % 60).toString().padStart(2, '0')}`
   }
 
   if (!session && showWelcome) return (
     <main className="min-h-screen bg-gray-100 flex items-center justify-center p-6 select-none">
       <div className="bg-white p-8 rounded-lg shadow-lg max-w-2xl w-full">
-        <h1 className="text-3xl font-bold text-center mb-6 text-blue-900">Instruksi Ujian</h1>
-        
-        <div className="space-y-4 mb-8 text-gray-700">
-          <div className="flex items-start"><span className="text-xl mr-3">📝</span><p>Ujian ini terdiri dari <strong>{questions.length} soal</strong> Pilihan Ganda.</p></div>
-          <div className="flex items-start"><span className="text-xl mr-3">⏱️</span><p>Waktu pengerjaan maksimal adalah <strong>{examDuration} menit</strong>.</p></div>
-          <div className="flex items-start"><span className="text-xl mr-3">🔒</span><p>Anda <strong>tidak bisa mengumpulkan</strong> sebelum mengerjakan minimal <strong>{MINIMUM_MINUTES} menit</strong>.</p></div>
-          
-          <div className="flex items-start p-4 bg-red-50 border border-red-200 rounded-md mt-4">
-            <span className="text-2xl mr-3">⚠️</span>
-            <div>
-              <p className="font-bold text-red-700">PERINGATAN KERAS!</p>
-              <p className="text-red-600">Dilarang keras berpindah tab atau meninggalkan halaman ini. Sistem akan <strong>mengunci ujian</strong> jika Anda keluar lebih dari 30 detik. <em>(Fitur klik kanan dan copy-paste juga dinonaktifkan).</em></p>
-            </div>
-          </div>
+        {/* TAMPILAN NAMA & SEKOLAH DI INSTRUKSI */}
+        <div className="bg-blue-600 text-white p-4 rounded-lg mb-6 text-center">
+          <h2 className="text-xl font-bold">{studentName}</h2>
+          <p className="text-blue-100">{studentSchool}</p>
         </div>
 
-        <button 
-          onClick={handleStartExam}
-          disabled={isStarting}
-          className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-lg text-lg transition shadow-md"
-        >
-          {isStarting ? 'Mempersiapkan Ujian...' : 'Saya Mengerti & Mulai Ujian'}
+        <h1 className="text-3xl font-bold text-center mb-6 text-gray-800">Instruksi Ujian</h1>
+        <div className="space-y-4 mb-8 text-gray-700">
+          <div className="flex items-start"><span className="text-xl mr-3">📝</span><p>Ujian ini terdiri dari <strong>{questions.length} soal</strong> Pilihan Ganda.</p></div>
+          <div className="flex items-start"><span className="text-xl mr-3">⏱️</span><p>Waktu pengerjaan maksimal <strong>{examDuration} menit</strong>.</p></div>
+          <div className="flex items-start"><span className="text-xl mr-3">🔒</span><p>Minimal pengerjaan <strong>{MINIMUM_MINUTES} menit</strong>.</p></div>
+          <div className="flex items-start p-4 bg-red-50 border border-red-200 rounded-md mt-4">
+            <span className="text-2xl mr-3">⚠️</span>
+            <div><p className="font-bold text-red-700">PERINGATAN KERAS!</p><p className="text-red-600 text-sm">Dilarang berpindah tab. Sistem akan <strong>mengunci ujian</strong> jika Anda keluar lebih dari 30 detik.</p></div>
+          </div>
+        </div>
+        <button onClick={handleStartExam} disabled={isStarting} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-lg text-lg shadow-md">
+          {isStarting ? 'Mempersiapkan...' : 'Saya Mengerti & Mulai Ujian'}
         </button>
       </div>
     </main>
@@ -275,23 +230,24 @@ export default function ExamPage() {
     <main className="min-h-screen flex items-center justify-center bg-green-50 select-none">
       <div className="text-center p-8 bg-white rounded shadow max-w-md w-full border-4 border-green-500">
         <h1 className="text-3xl font-bold text-green-700 mb-2">Ujian Selesai!</h1>
-        <p className="text-gray-600 mb-6">Jawaban Anda telah berhasil disimpan.</p>
-        <div className="bg-gray-100 p-6 rounded-lg mb-6">
-          <p className="text-sm text-gray-500 mb-2">Nilai Anda:</p>
-          <p className="text-6xl font-bold text-blue-700">{session.score !== null ? session.score : '...'}</p>
-          <p className="text-sm text-gray-500 mt-2">dari 100</p>
+        
+        {/* TAMPILAN NAMA & SEKOLAH DI HASIL */}
+        <div className="bg-gray-50 p-3 rounded mb-6 border">
+          <p className="text-sm text-gray-600">Peserta:</p>
+          <p className="font-bold text-lg">{studentName}</p>
+          <p className="text-sm text-gray-500">{studentSchool}</p>
         </div>
-        <button onClick={() => router.push('/')} className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded font-bold w-full">
-          Kembali ke Halaman Login
-        </button>
+
+        <div className="bg-green-100 p-6 rounded-lg mb-6 border border-green-300">
+          <p className="text-sm text-green-800 mb-2">Nilai Anda:</p>
+          <p className="text-6xl font-bold text-green-700">{session.score !== null ? session.score : '...'}</p>
+        </div>
+        <button onClick={() => router.push('/')} className="bg-blue-600 text-white px-6 py-3 rounded font-bold w-full">Kembali ke Login</button>
       </div>
     </main>
   )
 
   const currentQ = questions[currentIdx]
-  const minutesElapsed = Math.floor(timeElapsed / 60)
-  const isTimeUp = minutesElapsed >= MINIMUM_MINUTES
-  const allAnswered = Object.keys(answers).length === questions.length
   const timeRemainingSeconds = (examDuration * 60) - timeElapsed
 
   return (
@@ -307,9 +263,13 @@ export default function ExamPage() {
 
       <div className="flex-1">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 bg-gray-100 p-4 rounded shadow-sm gap-2">
-          <h1 className="text-xl font-bold">Ujian PAI</h1>
+          {/* TAMPILAN NAMA & SEKOLAH DI HEADER UJIAN */}
+          <div>
+            <h1 className="text-lg font-bold text-gray-800">{studentName}</h1>
+            <p className="text-xs text-gray-500">{studentSchool}</p>
+          </div>
           <div className={`text-lg font-mono font-bold px-3 py-1 rounded ${timeRemainingSeconds < 300 ? 'bg-red-100 text-red-600 animate-pulse' : 'bg-blue-100 text-blue-700'}`}>
-            ⏱ Sisa Waktu: {formatRemainingTime()}
+            ⏱ {formatRemainingTime()}
           </div>
         </div>
 
@@ -317,36 +277,16 @@ export default function ExamPage() {
           <div className="p-6 border rounded shadow-sm bg-white">
             <p className="font-medium text-lg mb-4">{currentIdx + 1}. {currentQ.question}</p>
             <div className="space-y-3">
-              {/* LOOPING PILIHAN YANG SUDAH DIACAK */}
               {shuffledOptions.map(opt => (
                 <label key={opt} className={`block p-3 border rounded cursor-pointer transition ${answers[currentQ.id] === opt ? 'bg-blue-50 border-blue-500' : 'hover:bg-gray-50'}`}>
-                  <input 
-                    type="radio" 
-                    name={currentQ.id} 
-                    checked={answers[currentQ.id]===opt} 
-                    onChange={()=>saveAnswer(currentQ.id, opt)}
-                    className="mr-3"
-                  />
+                  <input type="radio" name={currentQ.id} checked={answers[currentQ.id]===opt} onChange={()=>saveAnswer(currentQ.id, opt)} className="mr-3"/>
                   <span>{opt}. {(currentQ as any)['option_'+opt.toLowerCase()]}</span>
                 </label>
               ))}
             </div>
-            
             <div className="mt-6 flex justify-between">
-              <button 
-                onClick={() => setCurrentIdx(i => Math.max(0, i - 1))}
-                disabled={currentIdx === 0}
-                className="bg-gray-300 px-4 py-2 rounded disabled:opacity-50 font-medium"
-              >
-                ← Sebelumnya
-              </button>
-              <button 
-                onClick={() => setCurrentIdx(i => Math.min(questions.length - 1, i + 1))}
-                disabled={currentIdx === questions.length - 1}
-                className="bg-blue-600 text-white px-4 py-2 rounded disabled:opacity-50 font-medium"
-              >
-                Selanjutnya →
-              </button>
+              <button onClick={() => setCurrentIdx(i => Math.max(0, i - 1))} disabled={currentIdx === 0} className="bg-gray-300 px-4 py-2 rounded disabled:opacity-50 font-medium">← Sebelumnya</button>
+              <button onClick={() => setCurrentIdx(i => Math.min(questions.length - 1, i + 1))} disabled={currentIdx === questions.length - 1} className="bg-blue-600 text-white px-4 py-2 rounded disabled:opacity-50 font-medium">Selanjutnya →</button>
             </div>
           </div>
         )}
@@ -355,50 +295,14 @@ export default function ExamPage() {
       <div className="w-full md:w-80">
         <div className="border rounded shadow-sm p-4 bg-white sticky top-6">
           <h2 className="font-bold mb-3 border-b pb-2">Navigasi Soal</h2>
-          
           <div className="grid grid-cols-5 gap-2 mb-6">
-            {questions.map((q, i) => {
-              const isAnswered = !!answers[q.id]
-              return (
-                <button
-                  key={q.id}
-                  onClick={() => setCurrentIdx(i)}
-                  className={`h-10 w-full rounded font-bold text-sm transition
-                    ${currentIdx === i ? 'ring-2 ring-blue-600 ring-offset-1' : ''}
-                    ${isAnswered ? 'bg-green-500 text-white' : 'bg-red-500 text-white'}
-                  `}
-                >
-                  {i + 1}
-                </button>
-              )
-            })}
+            {questions.map((q, i) => (
+              <button key={q.id} onClick={() => setCurrentIdx(i)} className={`h-10 w-full rounded font-bold text-sm transition ${currentIdx === i ? 'ring-2 ring-blue-600' : ''} ${answers[q.id] ? 'bg-green-500 text-white' : 'bg-red-500 text-white'}`}>{i + 1}</button>
+            ))}
           </div>
-
-          <div className="space-y-1 text-sm mb-6 text-gray-600">
-            <p><span className="inline-block w-3 h-3 bg-green-500 rounded-sm mr-2"></span> Sudah dijawab</p>
-            <p><span className="inline-block w-3 h-3 bg-red-500 rounded-sm mr-2"></span> Belum dijawab</p>
-          </div>
-
-          <button
-            onClick={handleSubmit}
-            disabled={isSubmitting}
-            className={`w-full py-3 rounded font-bold text-white transition
-              ${(!isTimeUp || !allAnswered) ? 'bg-gray-400 cursor-not-allowed' : 'bg-black hover:bg-gray-800'}
-            `}
-          >
-            {isSubmitting ? 'Mengirim...' : (isTimeUp && allAnswered) ? 'Kumpulkan Ujian' : 'Belum Bisa Kumpul'}
+          <button onClick={handleSubmit} disabled={isSubmitting} className={`w-full py-3 rounded font-bold text-white transition ${(Math.floor(timeElapsed / 60) < MINIMUM_MINUTES || Object.keys(answers).length < questions.length) ? 'bg-gray-400 cursor-not-allowed' : 'bg-black hover:bg-gray-800'}`}>
+            {isSubmitting ? 'Mengirim...' : 'Kumpulkan Ujian'}
           </button>
-          
-          {!isTimeUp && (
-            <p className="text-xs text-red-600 mt-2 text-center">
-              Minimal pengerjaan {MINIMUM_MINUTES} menit. Sisa waktu tunggu: {MINIMUM_MINUTES - minutesElapsed} menit.
-            </p>
-          )}
-          {isTimeUp && !allAnswered && (
-            <p className="text-xs text-red-600 mt-2 text-center">
-              Waktu sudah cukup, tapi masih ada soal yang merah!
-            </p>
-          )}
         </div>
       </div>
     </main>
