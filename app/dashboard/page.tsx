@@ -39,6 +39,9 @@ export default function Dashboard() {
       .order('locked_at', { ascending: false, nullsFirst: false })
     setRows((sData as any) || [])
 
+    const { data: eData } = await supabase.from('exams').select('*').order('title')
+    if (eData) setExams(eData)
+
     if (currentRole === 'pengawas' && currentSekolah) {
       const { data: siswaData } = await supabase
         .from('profiles')
@@ -48,14 +51,13 @@ export default function Dashboard() {
         .order('full_name')
       if (siswaData) setSiswaSekolah(siswaData as Siswa[])
     }
-
-    const { data: eData } = await supabase.from('exams').select('*').order('title')
-    if (eData) setExams(eData)
   }, [])
 
   useEffect(() => {
     loadData()
-    const ch = supabase.channel('guru').on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, loadData).subscribe()
+    const ch = supabase.channel('guru')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, loadData)
+      .subscribe()
     return () => { supabase.removeChannel(ch) }
   }, [loadData])
 
@@ -100,6 +102,7 @@ export default function Dashboard() {
           <h1 className="text-2xl font-bold">Dashboard Pengawas</h1>
           <p className="text-sm text-gray-600">Login: <strong className="uppercase text-blue-600">{role}</strong> {sekolah && `| Sekolah: ${sekolah}`}</p>
         </div>
+        
         <div className="flex flex-wrap gap-2">
           {isPanitia && (
             <>
@@ -107,8 +110,16 @@ export default function Dashboard() {
               <button onClick={() => router.push('/dashboard/siswa')} className="bg-green-600 text-white px-4 py-2 rounded shadow text-sm font-medium">👥 Import Siswa</button>
             </>
           )}
+          
           <button onClick={() => router.push('/dashboard/rekap')} className="bg-orange-500 text-white px-4 py-2 rounded shadow text-sm font-medium">🏆 Rekap Nilai</button>
-          {isPanitia && <button onClick={() => router.push('/dashboard/analisis')} className="bg-blue-600 text-white px-4 py-2 rounded shadow text-sm font-medium">📊 Analisis Butir</button>}
+          
+          {isPanitia && (
+            <>
+              <button onClick={() => router.push('/dashboard/statistik')} className="bg-teal-500 text-white px-4 py-2 rounded shadow text-sm font-medium">🏫 Statistik Sekolah</button>
+              <button onClick={() => router.push('/dashboard/analisis')} className="bg-blue-600 text-white px-4 py-2 rounded shadow text-sm font-medium">📊 Analisis Butir</button>
+            </>
+          )}
+          
           <button onClick={() => { supabase.auth.signOut(); router.push('/') }} className="bg-red-600 text-white px-4 py-2 rounded shadow text-sm font-medium">Logout</button>
         </div>
       </div>
@@ -121,7 +132,6 @@ export default function Dashboard() {
               <div key={ex.id} className={`p-4 rounded border-2 bg-white ${ex.is_open ? 'border-green-500' : 'border-gray-300'}`}>
                 <h3 className="font-bold text-lg mb-2">{ex.title}</h3>
                 <p className="text-sm mb-2">Status: <strong className={ex.is_open ? 'text-green-600' : 'text-red-600'}>{ex.is_open ? 'TERBUKA' : 'TERTUTUP'}</strong></p>
-                
                 <div className="grid grid-cols-2 gap-2 mb-4">
                   <div className="p-2 bg-yellow-100 rounded border border-yellow-200">
                     <label className="text-[10px] font-bold text-yellow-800 block mb-1">Min. Waktu (Menit)</label>
@@ -132,7 +142,6 @@ export default function Dashboard() {
                     <input type="text" defaultValue={ex.token || 'TOKEN123'} onBlur={(e) => updateExamSetting(ex.id, 'token', e.target.value)} className="w-full border p-1 rounded text-sm text-center font-mono font-bold uppercase" />
                   </div>
                 </div>
-
                 <button onClick={() => toggleExam(ex.id, ex.is_open)} className={`w-full py-2 rounded font-bold text-white ${ex.is_open ? 'bg-red-500 hover:bg-red-600' : 'bg-green-600 hover:bg-green-700'}`}>
                   {ex.is_open ? 'Tutup Ujian Ini' : 'Buka Ujian Ini'}
                 </button>
