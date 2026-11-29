@@ -1,5 +1,6 @@
 'use client'
 export const dynamic = 'force-dynamic'
+
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
@@ -10,7 +11,7 @@ export default function ManajemenUser() {
   const router = useRouter()
   const [activeTab, setActiveTab] = useState<'siswa' | 'pengawas'>('siswa')
   const [users, setUsers] = useState<Profil[]>([])
-  const [sessions, setSessions] = useState<any[]>([]) // Untuk cek siapa yg udah ujian
+  const [sessions, setSessions] = useState<any[]>([])
   const [filterSekolah, setFilterSekolah] = useState('SEMUA')
   const [loading, setLoading] = useState(false)
   const [msg, setMsg] = useState('')
@@ -36,7 +37,7 @@ export default function ManajemenUser() {
     const lines = text.trim().split('\n')
     const payload = lines.map(line => {
       const [full_name, sekolah, email, password] = line.split(',').map(s => s.trim())
-      return { full_name, sekolah, email, password, role: activeTab } // Kirim Role ke API
+      return { full_name, sekolah, email, password, role: activeTab }
     }).filter(u => u.email && u.password)
 
     const res = await fetch('/api/admin/create-users', {
@@ -48,11 +49,19 @@ export default function ManajemenUser() {
   }
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Hapus akun ini permanen?')) return
+    if (!confirm('Hapus akun ini permanen? Siswa tidak akan bisa login lagi.')) return
     setLoading(true)
-    const res = await fetch('/api/admin/create-users', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: id, type: 'hapus' }) })
-    const result = await res.json()
-    alert(result.success ? 'Akun berhasil dihapus permanen.' : `Gagal hapus: ${result.error}`)
+    try {
+      const res = await fetch('/api/admin/create-users', { 
+        method: 'DELETE', 
+        headers: { 'Content-Type': 'application/json' }, 
+        body: JSON.stringify({ userId: id, type: 'hapus' }) 
+      })
+      const result = await res.json()
+      alert(result.success ? 'Akun berhasil dihapus permanen.' : `Gagal hapus: ${result.error}`)
+    } catch (err: any) {
+      alert('Error sistem: ' + err.message)
+    }
     setLoading(false); loadData()
   }
 
