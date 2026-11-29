@@ -46,14 +46,24 @@ export default function StatistikSekolah() {
     setLoading(false)
   }, [])
 
-  useEffect(() => {
+    useEffect(() => {
     loadData()
-    // Realtime listener
+    
+    // 1. Realtime Listener (Instan jika koneksi bagus)
     const ch = supabase.channel('statistik')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, loadData)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, loadData)
       .subscribe()
-    return () => { supabase.removeChannel(ch) }
+
+    // 2. Auto-Refresh setiap 10 detik (Sebagai pengaman)
+    const intervalId = setInterval(() => {
+      loadData()
+    }, 10000)
+
+    return () => { 
+      supabase.removeChannel(ch) 
+      clearInterval(intervalId)
+    }
   }, [loadData])
 
   if (loading) return <p className="p-6 text-center text-gray-500">Memuat data statistik...</p>
