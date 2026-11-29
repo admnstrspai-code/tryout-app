@@ -14,41 +14,44 @@ export async function POST(request: Request) {
     let errorMessages: string[] = []
 
     for (const user of users) {
-      // 1. Coba buat akun baru
       const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({
         email: user.email,
         password: user.password,
-        email_confirm: true, // Paksa aktif tanpa verifikasi email
-        user_metadata: { full_name: user.full_name, sekolah: user.sekolah }
+        email_confirm: true,
+        user_metadata: { full_name: user.full_name, sekolah: user.sekolah, role: user.role } // Set Role
       })
 
       if (createError) {
-        // 2. Jika error karena email sudah ada, kita CARI user tersebut dan TIMPA passwordnya
         if (createError.message.includes('already registered') || createError.message.includes('already exists')) {
            const { data: listData } = await supabaseAdmin.auth.admin.listUsers()
            const existingUser = listData.users.find(u => u.email === user.email)
-           
            if (existingUser) {
-             const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(existingUser.id, {
+             await supabaseAdmin.auth.admin.updateUserById(existingUser.id, {
                password: user.password,
                email_confirm: true,
-               user_metadata: { full_name: user.full_name, sekolah: user.sekolah }
+               user_metadata: { full_name: user.full_name, sekolah: user.sekolah, role: user.role }
              })
-             if (updateError) errorMessages.push(`Gagal update ${user.email}: ${updateError.message}`)
-             else successCount++
-           } else {
-             errorMessages.push(`Gagal ${user.email}: User ada tapi tidak ditemukan.`)
-           }
-        } else {
-          errorMessages.push(`Gagal ${user.email}: ${createError.message}`)
-        }
-      } else {
-        successCount++
-      }
+             // Pastikan role di profil terupdate
+             await supabaseAdmin.from('profiles').update({ role: user.role, full_name: user.full_name, sekolah: user.sekolah }).eq('id', existingUser.id)
+             successCount++
+           } else { errorMessages.push(`Gagal update ${user.email}`) }
+        } else { errorMessages.push(createError.message) }
+      } else { successCount++ }
     }
-
     return NextResponse.json({ success: true, successCount, errors: errorMessages })
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 })
-  }
+  } catch (error: any) { return NextResponse.json({ success: false, error: error.message }, { status: 500 }) }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const { userId, type } = await request.json()
+    if (type === 'reset') {
+       const { error } = await supabaseAdmin.from('sessions').delete().eq('user_id', userId)
+       if (error) throw error
+    } else {
+       const { error } = await supabaseAdmin.auth.admin.deleteUser(userId)
+       if (error) throw error
+    }
+    return NextResponse.json({ success: true })
+  } catch (error: any) { return NextResponse.json({ success: false, error: error.message }, { status: 500 }) }
 }
