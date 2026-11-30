@@ -154,7 +154,7 @@ export default function AnalisisPembahasan() {
         {activeTab === 'premium' && (
           <div className="animate-fade-in max-w-4xl">
             <h1 className="text-2xl font-bold mb-2 text-purple-800">Pembahasan Soal Premium</h1>
-            <p className="text-gray-600 mb-6">Dapatkan akses penuh ke pembahasan soal yang dibuat khusus oleh AI dengan bahasa sederhana untuk anak SD.</p>
+            <p className="text-gray-600 mb-6">Dapatkan akses penuh ke pembahasan soal yang dibuat khusus Team Profesional dengan bahasa sederhana untuk anak SD.</p>
             
             {/* DROPDOWN PILIHAN PAKET UJIAN */}
             <div className="bg-purple-50 p-5 rounded-xl border border-purple-200 mb-8 shadow-sm flex flex-col md:flex-row items-center justify-between">
@@ -187,8 +187,8 @@ export default function AnalisisPembahasan() {
                       <p className="text-sm text-red-600 font-bold">❌ Jawaban Anda: B</p>
                     </div>
                     <div className="text-sm text-gray-700 bg-purple-50 p-4 rounded-lg leading-relaxed border border-purple-100">
-                      <strong className="text-purple-800 block mb-1">Pembahasan AI:</strong> 
-                      Ini adalah penjelasan sederhana untuk anak kelas 6 SD mengenai soal ini. AI akan menjelaskan mengapa jawaban A benar dan mengapa B salah dengan bahasa yang sangat mudah dimengerti dan menarik...
+                      <strong className="text-purple-800 block mb-1">Pembahasan:</strong> 
+                      Ini adalah penjelasan sederhana untuk anak kelas 6 SD mengenai soal ini. Tim Profesional akan menjelaskan mengapa jawaban A benar dan mengapa B salah dengan bahasa yang sangat mudah dimengerti dan menarik...
                     </div>
                   </div>
                 ))}
