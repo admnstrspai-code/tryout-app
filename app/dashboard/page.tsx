@@ -1,5 +1,6 @@
 'use client'
 export const dynamic = 'force-dynamic'
+
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
@@ -105,15 +106,10 @@ export default function Dashboard() {
           
           <button onClick={() => router.push('/dashboard/rekap')} className="bg-orange-500 text-white px-4 py-2 rounded shadow text-sm font-medium">🏆 Rekap Nilai</button>
           
-          {/* MENU ANALISIS UNTUK PENGAWAS & PANITIA */}
-          <div className="          {/* MENU ANALISIS UNTUK PENGAWAS & PANITIA */}
-          <button onClick={() => router.push('/dashboard/analisis')} className="bg-blue-600 text-white px-4 py-2 rounded shadow text-sm font-medium">📊 Analisis & Premium</button>">
-            <button className="bg-blue-600 text-white px-4 py-2 rounded shadow text-sm font-medium flex items-center gap-1">📊 Analisis ▼</button>
-            <div className="absolute hidden group-hover:flex flex-col bg-white border shadow-lg rounded w-48 z-50 mt-1">
-              <button onClick={() => router.push('/dashboard/analisis')} className="text-left px-4 py-2 hover:bg-gray-100 text-sm text-blue-700 font-medium">Analisis Butir Soal</button>
-              <button onClick={() => router.push('/dashboard/pembahasan')} className="text-left px-4 py-2 hover:bg-gray-100 text-sm text-purple-700 font-bold">Pembahasan Premium</button>
-            </div>
-          </div>
+          {/* MENU ANALISIS TERPADU */}
+          <button onClick={() => router.push('/dashboard/analisis')} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded shadow text-sm font-medium transition">
+            📊 Analisis & Premium
+          </button>
 
           {isSuperAdmin && (
             <select value={lockMode} onChange={(e) => handleLockChange(e.target.value)} className="px-4 py-2 rounded shadow text-sm font-bold bg-red-600 text-white cursor-pointer">
@@ -145,7 +141,7 @@ export default function Dashboard() {
         </section>
       )}
 
-      {/* TABEL SISWA TERKUNCI & MONITORING (Sama seperti sebelumnya) */}
+      {/* TABEL SISWA TERKUNCI & MONITORING */}
       <section className="mb-6">
         <h2 className="text-red-700 font-semibold mb-2">🔴 Siswa Terkunci ({locked.length})</h2>
         <table className="w-full border">
@@ -173,6 +169,26 @@ export default function Dashboard() {
               </tbody>
             </table>
           </div>
+        </section>
+      )}
+
+      {isPanitia && (
+        <section className="mb-6 mt-10">
+          <h2 className="text-blue-700 font-semibold mb-2">📊 Rekap Nilai Siswa</h2>
+          <table className="w-full border">
+            <thead><tr className="bg-blue-50"><th className="text-left p-2">Nama</th><th className="text-left p-2">Sekolah</th><th className="text-left p-2">Status</th><th className="text-left p-2">Nilai</th></tr></thead>
+            <tbody>
+              {done.map(r => (
+                <tr key={r.id} className="border-t bg-white">
+                  <td className="p-2">{r.profiles?.full_name || r.user_id.slice(0,8)}</td>
+                  <td className="p-2 text-sm text-gray-600">{r.profiles?.sekolah || '-'}</td>
+                  <td className="p-2 text-green-600 font-medium text-sm">Selesai</td>
+                  <td className="p-2 font-bold text-lg">{r.score !== null ? r.score : '-'}</td>
+                </tr>
+              ))}
+              {done.length===0 && <tr className="bg-white"><td colSpan={4} className="p-4 text-gray-500 text-center">Belum ada siswa selesai.</td></tr>}
+            </tbody>
+          </table>
         </section>
       )}
     </main>
