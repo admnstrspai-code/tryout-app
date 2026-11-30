@@ -82,7 +82,14 @@ export default function ManajemenUser() {
     setEditId(null); loadData()
   }
 
-  const daftarSekolah = ['SEMUA', ...Array.from(new Set(users.map(u => u.sekolah).filter(Boolean)))]
+    // Fungsi untuk mengurutkan nama sekolah dengan angka (Natural Sort)
+  const sortSchools = (a: string, b: string) => {
+    return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+  }
+
+  // Membuat daftar sekolah unik dan mengurutkannya
+  const uniqueSchools = Array.from(new Set(users.map(u => u.sekolah).filter(Boolean)))
+  const daftarSekolah = ['SEMUA', ...uniqueSchools.sort(sortSchools)]
   const filteredUsers = filterSekolah === 'SEMUA' ? users : users.filter(u => u.sekolah === filterSekolah)
 
   return (
