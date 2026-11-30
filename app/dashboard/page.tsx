@@ -16,6 +16,7 @@ export default function Dashboard() {
   const [siswaSekolah, setSiswaSekolah] = useState<Siswa[]>([])
   const [role, setRole] = useState<string>('')
   const [sekolah, setSekolah] = useState<string>('')
+  const [isLocked, setIsLocked] = useState(false)
 
   const loadData = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser()
@@ -25,18 +26,18 @@ export default function Dashboard() {
     if (user) {
       const { data: prof } = await supabase.from('profiles').select('role, sekolah').eq('id', user.id).single()
       if (prof) {
-        setRole(prof.role)
-        setSekolah(prof.sekolah || '')
-        currentRole = prof.role
-        currentSekolah = prof.sekolah || ''
+        setRole(prof.role); setSekolah(prof.sekolah || '')
+        currentRole = prof.role; currentSekolah = prof.sekolah || ''
       }
     }
 
+    // Ambil status kunci
+    const { data: sett } = await supabase.from('settings').select('is_locked').eq('id', 1).single()
+    if (sett) setIsLocked(sett.is_locked)
+
     const { data: sData } = await supabase
-      .from('sessions')
-      .select('id, status, locked_at, user_id, score, profiles!inner(full_name, sekolah, role)')
-      .eq('profiles.role', 'siswa')
-      .order('locked_at', { ascending: false, nullsFirst: false })
+      .from('sessions').select('id, status, locked_at, user_id, score, profiles!inner(full_name, sekolah, role)')
+      .eq('profiles.role', 'siswa').order('locked_at', { ascending: false, nullsFirst: false })
     setRows((sData as any) || [])
 
     const { data: eData } = await supabase.from('exams').select('*').order('title')
@@ -44,11 +45,8 @@ export default function Dashboard() {
 
     if (currentRole === 'pengawas' && currentSekolah) {
       const { data: siswaData } = await supabase
-        .from('profiles')
-        .select('id, full_name')
-        .eq('role', 'siswa')
-        .ilike('sekolah', currentSekolah.trim())
-        .order('full_name')
+        .from('profiles').select('id, full_name').eq('role', 'siswa')
+        .ilike('sekolah', currentSekolah.trim()).order('full_name')
       if (siswaData) setSiswaSekolah(siswaData as Siswa[])
     }
   }, [])
@@ -57,9 +55,17 @@ export default function Dashboard() {
     loadData()
     const ch = supabase.channel('guru')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, loadData)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, loadData)
       .subscribe()
     return () => { supabase.removeChannel(ch) }
   }, [loadData])
+
+  const toggleLock = async () => {
+    const newState = !isLocked
+    if (!confirm(newState ? 'Kunci akses Panitia? Mereka tidak bisa entri soal/siswa selama ujian.' : 'Buka kunci akses Panitia?')) return
+    await supabase.from('settings').update({ is_locked: newState }).eq('id', 1)
+    loadData()
+  }
 
   const toggleExam = async (id: string, currentStatus: boolean) => {
     if (currentStatus && !confirm('Tutup ujian ini?')) return
@@ -71,22 +77,24 @@ export default function Dashboard() {
   const updateExamSetting = async (id: string, field: string, value: string) => {
     const payload: any = {}
     if (field === 'minimum_minutes') {
-      const val = parseInt(value)
-      if (isNaN(val) || val < 0) return alert('Angka tidak valid')
-      payload[field] = val
-    } else {
-      payload[field] = value.toUpperCase()
-    }
-    await supabase.from('exams').update(payload).eq('id', id)
-    loadData()
+      const val = parseInt(value); if (isNaN(val) || val < 0) return alert('Angka tidak valid'); payload[field] = val
+    } else { payload[field] = value.toUpperCase() }
+    await supabase.from('exams').update(payload).eq('id', id); loadData()
   }
 
   const unlock = async (id: string) => {
     if (confirm('Buka kunci siswa ini?')) {
       const { error } = await supabase.rpc('unlock_session', { p_session_id: id })
-      if (error) alert(error.message)
-      else loadData()
+      if (error) alert(error.message); else loadData()
     }
+  }
+
+  const handleMenuClick = (path: string) => {
+    if (isLocked && role === 'panitia') {
+      alert('⛔ Ujian berlangsung. Anda tidak bisa entri soal dan siswa saat ini.')
+      return
+    }
+    router.push(path)
   }
 
   const locked = rows.filter(r => r.status === 'locked')
@@ -94,6 +102,7 @@ export default function Dashboard() {
   const isSuperAdmin = role === 'admin'
   const isPanitia = role === 'admin' || role === 'panitia'
   const isPengawas = role === 'pengawas'
+  const lockActive = isLocked && role === 'panitia'
 
   return (
     <main className="p-6 max-w-6xl mx-auto">
@@ -103,11 +112,11 @@ export default function Dashboard() {
           <p className="text-sm text-gray-600">Login: <strong className="uppercase text-blue-600">{role}</strong> {sekolah && `| Sekolah: ${sekolah}`}</p>
         </div>
         
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 items-center">
           {isPanitia && (
             <>
-              <button onClick={() => router.push('/dashboard/soal')} className="bg-purple-600 text-white px-4 py-2 rounded shadow text-sm font-medium">📝 Input Soal</button>
-              <button onClick={() => router.push('/dashboard/siswa')} className="bg-green-600 text-white px-4 py-2 rounded shadow text-sm font-medium">👥 Import Siswa</button>
+              <button onClick={() => handleMenuClick('/dashboard/soal')} className={`px-4 py-2 rounded shadow text-sm font-medium ${lockActive ? 'bg-gray-400 text-gray-200 cursor-not-allowed' : 'bg-purple-600 text-white'}`}>📝 Input Soal</button>
+              <button onClick={() => handleMenuClick('/dashboard/siswa')} className={`px-4 py-2 rounded shadow text-sm font-medium ${lockActive ? 'bg-gray-400 text-gray-200 cursor-not-allowed' : 'bg-green-600 text-white'}`}>👥 Import Siswa</button>
             </>
           )}
           
@@ -115,14 +124,27 @@ export default function Dashboard() {
           
           {isPanitia && (
             <>
-              <button onClick={() => router.push('/dashboard/statistik')} className="bg-teal-500 text-white px-4 py-2 rounded shadow text-sm font-medium">🏫 Statistik Sekolah</button>
-              <button onClick={() => router.push('/dashboard/analisis')} className="bg-blue-600 text-white px-4 py-2 rounded shadow text-sm font-medium">📊 Analisis Butir</button>
+              <button onClick={() => router.push('/dashboard/statistik')} className="bg-teal-500 text-white px-4 py-2 rounded shadow text-sm font-medium">🏫 Statistik</button>
+              <button onClick={() => router.push('/dashboard/analisis')} className="bg-blue-600 text-white px-4 py-2 rounded shadow text-sm font-medium">📊 Analisis</button>
             </>
+          )}
+          
+          {isSuperAdmin && (
+            <button onClick={toggleLock} className={`px-4 py-2 rounded shadow text-sm font-bold ${isLocked ? 'bg-red-600 text-white animate-pulse' : 'bg-green-700 text-white'}`}>
+              {isLocked ? '🔒 Buka Kunci Panitia' : '🔓 Kunci Panitia'}
+            </button>
           )}
           
           <button onClick={() => { supabase.auth.signOut(); router.push('/') }} className="bg-red-600 text-white px-4 py-2 rounded shadow text-sm font-medium">Logout</button>
         </div>
       </div>
+
+      {isLocked && (
+        <div className="bg-red-100 border-l-4 border-red-600 text-red-800 p-4 mb-6 rounded shadow-sm">
+          <p className="font-bold">🔒 MODE UJIAN AKTIF</p>
+          <p className="text-sm">Akses entri soal & import siswa oleh Panitia saat ini dikunci oleh Super Admin.</p>
+        </div>
+      )}
 
       {isSuperAdmin && (
         <section className="mb-8 p-4 bg-yellow-50 border border-yellow-300 rounded-lg">
