@@ -35,8 +35,8 @@ export default function ExamPage() {
   const [timeElapsed, setTimeElapsed] = useState(0)
   const [examDuration, setExamDuration] = useState(120)
   const [minimumMinutes, setMinimumMinutes] = useState(60)
-  const [examToken, setExamToken] = useState('') // State token asli
-  const [inputToken, setInputToken] = useState('') // State input siswa
+  const [examToken, setExamToken] = useState('')
+  const [inputToken, setInputToken] = useState('')
   const [currentIdx, setCurrentIdx] = useState(0)
   const [isSubmitting, setIsSubmitting] = useState(false)
   
@@ -47,7 +47,9 @@ export default function ExamPage() {
 
   const hideTimer = useRef<number | null>(null)
   const warnInterval = useRef<number | null>(null)
+  const videoRef = useRef<HTMLVideoElement>(null) // Ref untuk kamera
 
+  // 1. INIT DATA
   useEffect(() => {
     (async () => {
       const { data: { user } } = await supabase.auth.getUser()
@@ -64,7 +66,7 @@ export default function ExamPage() {
       
       if (exam.duration_minutes) setExamDuration(exam.duration_minutes)
       if (exam.minimum_minutes !== undefined) setMinimumMinutes(exam.minimum_minutes)
-      if (exam.token) setExamToken(exam.token) // Set token asli dari DB
+      if (exam.token) setExamToken(exam.token)
       setExamId(exam.id)
 
       const { data: qs } = await supabase.from('questions_untuk_siswa').select('*').eq('exam_id', exam.id).order('number')
@@ -83,6 +85,24 @@ export default function ExamPage() {
     })()
   }, [router])
 
+  // 2. KAMERA PENGAWAS (Hanya Visual)
+  useEffect(() => {
+    if (session?.status === 'active') {
+      navigator.mediaDevices.getUserMedia({ video: true })
+        .then(stream => { if (videoRef.current) videoRef.current.srcObject = stream })
+        .catch(err => console.log("Akses kamera ditolak", err))
+    }
+    
+    // Cleanup: Matikan kamera saat ujian selesai/keluar
+    return () => {
+      if (videoRef.current && videoRef.current.srcObject) {
+        const stream = videoRef.current.srcObject as MediaStream
+        stream.getTracks().forEach(track => track.stop())
+      }
+    }
+  }, [session?.status])
+
+  // 3. ACAK PILIHAN & BLOKIR KLIK KANAN
   useEffect(() => {
     setShuffledOptions(shuffleArray(['A', 'B', 'C', 'D']))
     const handleContextMenu = (e: MouseEvent) => e.preventDefault()
@@ -95,8 +115,8 @@ export default function ExamPage() {
     }
   }, [currentIdx, questions])
 
+  // 4. MULAI UJIAN (Validasi Token)
   const handleStartExam = async () => {
-    // VALIDASI TOKEN
     if (inputToken.toUpperCase() !== examToken.toUpperCase()) {
       return alert('Token Ujian Salah! Silakan tanya pengawas.')
     }
@@ -117,6 +137,7 @@ export default function ExamPage() {
     setIsStarting(false)
   }
 
+  // 5. TIMER & AUTO-SUBMIT
   useEffect(() => {
     if (!session || session.status !== 'active') return
     const startTime = new Date(session.started_at).getTime()
@@ -134,6 +155,7 @@ export default function ExamPage() {
     return () => clearInterval(interval)
   }, [session, examDuration])
 
+  // 6. DETEKSI PINDAH TAB
   useEffect(() => {
     if (!session || session.status !== 'active') return
     const onVis = () => {
@@ -159,6 +181,7 @@ export default function ExamPage() {
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [session])
 
+  // 7. POLLING STATUS
   useEffect(() => {
     if (!session) return
     const interval = session.status === 'locked' ? POLL_LOCKED_MS : POLL_ACTIVE_MS
@@ -169,12 +192,14 @@ export default function ExamPage() {
     return () => clearInterval(id)
   }, [session])
 
+  // 8. SIMPAN JAWABAN
   const saveAnswer = useCallback(async (qid: string, choice: string) => {
     if (!session) return
     setAnswers(a => ({ ...a, [qid]: choice }))
     await supabase.from('answers').upsert({ session_id: session.id, question_id: qid, choice, updated_at: new Date().toISOString() }, { onConflict: 'session_id,question_id' })
   }, [session])
 
+  // 9. SUBMIT UJIAN
   const handleSubmit = async () => {
     if (!session) return
     if (Math.floor(timeElapsed / 60) < minimumMinutes) return alert(`Minimal pengerjaan adalah ${minimumMinutes} menit.`)
@@ -195,6 +220,7 @@ export default function ExamPage() {
     return `${Math.floor(remaining / 3600).toString().padStart(2, '0')}:${Math.floor((remaining % 3600) / 60).toString().padStart(2, '0')}:${(remaining % 60).toString().padStart(2, '0')}`
   }
 
+  // ===== RENDER HALAMAN INSTRUKSI =====
   if (!session && showWelcome) return (
     <main className="min-h-screen bg-gray-100 flex items-center justify-center p-6 select-none">
       <div className="bg-white p-8 rounded-lg shadow-lg max-w-2xl w-full">
@@ -214,16 +240,9 @@ export default function ExamPage() {
           </div>
         </div>
 
-        {/* INPUT TOKEN */}
         <div className="mb-6 bg-blue-50 p-4 rounded-lg border border-blue-200 text-center">
           <label className="block font-bold text-blue-900 mb-2">Masukkan Token Ujian dari Pengawas:</label>
-          <input 
-            type="text" 
-            value={inputToken} 
-            onChange={e => setInputToken(e.target.value)} 
-            className="w-full md:w-1/2 mx-auto block border-2 border-blue-400 p-3 rounded text-center text-2xl font-mono uppercase tracking-widest focus:outline-none focus:border-blue-600"
-            placeholder="TOKEN..."
-          />
+          <input type="text" value={inputToken} onChange={e => setInputToken(e.target.value)} className="w-full md:w-1/2 mx-auto block border-2 border-blue-400 p-3 rounded text-center text-2xl font-mono uppercase tracking-widest focus:outline-none focus:border-blue-600" placeholder="TOKEN..." />
         </div>
 
         <button onClick={handleStartExam} disabled={isStarting} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-lg text-lg shadow-md">
@@ -235,6 +254,7 @@ export default function ExamPage() {
 
   if (!session) return <p className="p-6">Memuat data soal…</p>
 
+  // ===== RENDER HALAMAN TERKUNCI =====
   if (session.status === 'locked') return (
     <main className="min-h-screen flex items-center justify-center bg-red-50 select-none">
       <div className="text-center p-8 bg-white rounded shadow max-w-md border-t-8 border-red-600">
@@ -245,6 +265,7 @@ export default function ExamPage() {
     </main>
   )
 
+  // ===== RENDER HALAMAN SELESAI =====
   if (session.status === 'finished') return (
     <main className="min-h-screen flex items-center justify-center bg-green-50 select-none">
       <div className="text-center p-8 bg-white rounded shadow max-w-md w-full border-4 border-green-500">
@@ -267,8 +288,15 @@ export default function ExamPage() {
   const timeRemainingSeconds = (examDuration * 60) - timeElapsed
   const isTimeUp = Math.floor(timeElapsed / 60) >= minimumMinutes
 
+  // ===== RENDER HALAMAN UJIAN SESUNGGUHNYA =====
   return (
     <main className="p-6 max-w-5xl mx-auto flex flex-col md:flex-row gap-6 select-none">
+      {/* KAMERA PENGAWAS (Floating di kiri atas) */}
+      <div className="fixed top-4 left-4 z-50 border-4 border-red-600 rounded-lg overflow-hidden shadow-2xl bg-black w-32 h-24 md:w-40 md:h-32">
+        <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover opacity-80" />
+        <div className="absolute bottom-0 w-full bg-red-600 text-white text-[10px] text-center font-bold py-1">🔴 MEREKAM</div>
+      </div>
+
       {showWarning && (
         <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50">
           <div className="bg-white p-8 rounded max-w-md text-center border-4 border-red-500">
