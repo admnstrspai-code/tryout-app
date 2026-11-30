@@ -1,7 +1,7 @@
 'use client'
 export const dynamic = 'force-dynamic'
 
-import { useEffect, useState } from 'react'
+import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 
@@ -15,91 +15,263 @@ type Analisis = {
   tingkat_kesulitan: string
 }
 
-export default function AnalisisButirSoal() {
+type Exam = { id: string; title: string }
+
+export default function AnalisisPembahasan() {
   const router = useRouter()
+  const [activeTab, setActiveTab] = useState<'analisis' | 'premium'>('analisis')
+  
+  // State Analisis
   const [data, setData] = useState<Analisis[]>([])
   const [loading, setLoading] = useState(true)
+  const [role, setRole] = useState('')
+
+  // State Premium
+  const [exams, setExams] = useState<Exam[]>([])
+  const [selectedExam, setSelectedExam] = useState<string>('')
+  const [step, setStep] = useState(1)
+  const [selectedQuestions, setSelectedQuestions] = useState<number[]>([])
 
   useEffect(() => {
-    const fetchData = async () => {
-      const { data, error } = await supabase
-        .from('analisis_butir_soal')
-        .select('*')
-        .order('nomor_soal')
-
-      if (error) {
-        console.error('Error fetching analisis:', error)
-      } else {
-        setData(data || [])
+    const initData = async () => {
+      // 1. Ambil daftar paket ujian (TO 1, 2, 3) untuk dropdown premium
+      const { data: eData } = await supabase.from('exams').select('id, title').order('title')
+      if (eData && eData.length > 0) {
+        setExams(eData)
+        setSelectedExam(eData[0].id)
       }
+
+      // 2. Ambil data identitas user & analisis per sekolah
+      const { data: { user } } = await supabase.auth.getUser()
+      if (!user) return
+
+      const { data: prof } = await supabase.from('profiles').select('sekolah, role').eq('id', user.id).single()
+      if (!prof) return
+      setRole(prof.role)
+
+      let query = supabase.from('analisis_per_sekolah').select('*').order('nomor_soal')
+      
+      if (prof.role === 'pengawas' || prof.role === 'guru') {
+        query = query.eq('sekolah', prof.sekolah)
+      }
+      
+      const { data: aData } = await query
+      if (aData) setData(aData)
       setLoading(false)
     }
-    fetchData()
+    initData()
   }, [])
 
-  const getWarnaTingkat = (tingkat: string) => {
-    switch (tingkat) {
-      case 'Mudah': return 'bg-green-100 text-green-800 border-green-300'
-      case 'Sedang': return 'bg-yellow-100 text-yellow-800 border-yellow-300'
-      case 'Susah': return 'bg-red-100 text-red-800 border-red-300'
-      default: return 'bg-gray-100 text-gray-800 border-gray-300'
+  const handleCheckboxChange = (num: number) => {
+    if (selectedQuestions.includes(num)) {
+      setSelectedQuestions(selectedQuestions.filter(n => n !== num))
+    } else {
+      setSelectedQuestions([...selectedQuestions, num])
     }
   }
 
-  if (loading) return <p className="p-6 text-center text-gray-500">Memuat data analisis...</p>
+  const totalTagihan = selectedQuestions.length * 2000
 
   return (
-    <main className="p-6 max-w-6xl mx-auto">
-      <div className="flex justify-between items-center mb-6">
-        <div>
-          <h1 className="text-2xl font-bold">Analisis Butir Soal</h1>
-          <p className="text-gray-500 text-sm mt-1">Evaluasi tingkat kesulitan soal berdasarkan jawaban seluruh peserta.</p>
-        </div>
-        <a 
-          href="/dashboard"
-          className="bg-gray-200 hover:bg-gray-300 text-black px-4 py-2 rounded text-sm font-medium"
+    <main className="flex flex-col md:flex-row min-h-screen bg-gray-50">
+      {/* SIDEBAR KIRI */}
+      <aside className="w-full md:w-64 bg-white border-r shadow-sm p-4 flex flex-col gap-2 md:sticky md:top-0 md:h-screen z-10">
+        <h2 className="font-bold text-xl mb-4 text-gray-800 border-b pb-2">Menu Analisis</h2>
+        <button 
+          onClick={() => setActiveTab('analisis')} 
+          className={`text-left px-4 py-3 rounded-lg font-bold transition ${activeTab === 'analisis' ? 'bg-blue-600 text-white shadow-md' : 'hover:bg-gray-100 text-gray-700'}`}
         >
-          ← Kembali ke Dashboard
-        </a>
-      </div>
+          📊 Analisis Soal
+        </button>
+        <button 
+          onClick={() => setActiveTab('premium')} 
+          className={`text-left px-4 py-3 rounded-lg font-bold transition ${activeTab === 'premium' ? 'bg-purple-600 text-white shadow-md' : 'hover:bg-gray-100 text-gray-700'}`}
+        >
+          ✨ Pembahasan Premium
+        </button>
+        <div className="mt-auto pt-6 border-t mt-4">
+          <button onClick={() => router.push('/dashboard')} className="w-full bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded font-bold text-gray-700 transition">
+            ← Kembali
+          </button>
+        </div>
+      </aside>
 
-      <div className="bg-white rounded-lg shadow overflow-x-auto border">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-gray-50 border-b">
-              <th className="p-4 font-semibold text-sm w-16">No. Soal</th>
-              <th className="p-4 font-semibold text-sm">Pertanyaan</th>
-              <th className="p-4 text-center font-semibold text-sm w-24">Dijawab</th>
-              <th className="p-4 text-center font-semibold text-sm w-24">Benar</th>
-              <th className="p-4 text-center font-semibold text-sm w-24">% Benar</th>
-              <th className="p-4 text-center font-semibold text-sm w-32">Kesimpulan</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.map((row) => (
-              <tr key={row.question_id} className="border-b hover:bg-gray-50 transition">
-                <td className="p-4 text-center font-bold text-gray-700">{row.nomor_soal}</td>
-                <td className="p-4 text-sm">{row.pertanyaan}</td>
-                <td className="p-4 text-center text-sm">{row.total_dijawab}</td>
-                <td className="p-4 text-center text-sm font-medium text-green-600">{row.total_benar}</td>
-                <td className="p-4 text-center text-sm font-bold">{row.persentase_benar}%</td>
-                <td className="p-4 text-center">
-                  <span className={`px-3 py-1 rounded-full text-xs font-bold border ${getWarnaTingkat(row.tingkat_kesulitan)}`}>
-                    {row.tingkat_kesulitan}
-                  </span>
-                </td>
-              </tr>
-            ))}
-            {data.length === 0 && (
-              <tr>
-                <td colSpan={6} className="p-8 text-center text-gray-500">
-                  Belum ada data jawaban siswa untuk dianalisis.
-                </td>
-              </tr>
+      {/* KONTEN UTAMA */}
+      <section className="flex-1 p-4 md:p-8">
+        
+        {/* TAB 1: ANALISIS SOAL */}
+        {activeTab === 'analisis' && (
+          <div className="animate-fade-in">
+            <h1 className="text-2xl font-bold mb-2">Analisis Butir Soal</h1>
+            <p className="text-gray-500 mb-6">
+              Evaluasi tingkat kesulitan soal berdasarkan jawaban siswa {role === 'pengawas' || role === 'guru' ? 'di sekolah Anda' : 'seluruh sekolah'}.
+            </p>
+            
+            {loading ? <p className="text-gray-500">Memuat data analisis...</p> : (
+              <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-gray-100 text-sm">
+                      <th className="p-4 font-semibold w-16 text-center">No</th>
+                      <th className="p-4 font-semibold">Pertanyaan</th>
+                      <th className="p-4 font-semibold text-center">Dijawab</th>
+                      <th className="p-4 font-semibold text-center">Benar</th>
+                      <th className="p-4 font-semibold text-center">% Benar</th>
+                      <th className="p-4 font-semibold text-center w-32">Kesimpulan</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.map((row) => (
+                      <tr key={row.question_id} className="border-b hover:bg-gray-50">
+                        <td className="p-4 text-center font-bold text-gray-700">{row.nomor_soal}</td>
+                        <td className="p-4 text-sm">{row.pertanyaan}</td>
+                        <td className="p-4 text-center text-sm">{row.total_dijawab}</td>
+                        <td className="p-4 text-center text-sm font-medium text-green-600">{row.total_benar}</td>
+                        <td className="p-4 text-center text-sm font-bold">{row.persentase_benar}%</td>
+                        <td className="p-4 text-center">
+                          <span className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                            row.tingkat_kesulitan === 'Mudah' ? 'bg-green-100 text-green-700 border-green-300' :
+                            row.tingkat_kesulitan === 'Sedang' ? 'bg-yellow-100 text-yellow-700 border-yellow-300' :
+                            row.tingkat_kesulitan === 'Susah' ? 'bg-red-100 text-red-700 border-red-300' :
+                            'bg-gray-100 text-gray-700 border-gray-300'
+                          }`}>
+                            {row.tingkat_kesulitan}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                    {data.length === 0 && (
+                      <tr><td colSpan={6} className="p-8 text-center text-gray-500">Belum ada data jawaban siswa untuk dianalisis.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             )}
-          </tbody>
-        </table>
-      </div>
+          </div>
+        )}
+
+        {/* TAB 2: PREMIUM */}
+        {activeTab === 'premium' && (
+          <div className="animate-fade-in max-w-4xl">
+            <h1 className="text-2xl font-bold mb-2 text-purple-800">Pembahasan Soal Premium</h1>
+            <p className="text-gray-600 mb-6">Dapatkan akses penuh ke pembahasan soal yang dibuat khusus oleh AI dengan bahasa sederhana untuk anak SD.</p>
+            
+            {/* DROPDOWN PILIHAN PAKET UJIAN */}
+            <div className="bg-purple-50 p-5 rounded-xl border border-purple-200 mb-8 shadow-sm flex flex-col md:flex-row items-center justify-between">
+              <div>
+                <h3 className="font-bold text-purple-900 mb-1">Pilih Paket Try Out</h3>
+                <p className="text-sm text-purple-700">Pastikan Anda memilih paket yang benar sebelum membeli.</p>
+              </div>
+              <select 
+                className="mt-3 md:mt-0 border-purple-400 border-2 p-3 rounded-lg font-bold text-purple-900 bg-white w-full md:w-auto"
+                value={selectedExam}
+                onChange={(e) => setSelectedExam(e.target.value)}
+              >
+                {exams.map(ex => <option key={ex.id} value={ex.id}>{ex.title}</option>)}
+              </select>
+            </div>
+
+            {/* STEP 1: PREVIEW 5 SOAL */}
+            {step === 1 && (
+              <div className="space-y-4">
+                <div className="bg-yellow-50 border-l-4 border-yellow-500 p-4 mb-6 rounded">
+                  <p className="font-bold text-yellow-800">Pratinjau 5 Soal Pertama</p>
+                  <p className="text-sm text-yellow-700">Akses penuh pembahasan (PDF) memerlukan biaya Rp 2.000/soal.</p>
+                </div>
+                
+                {[1, 2, 3, 4, 5].map(i => (
+                  <div key={i} className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 hover:border-purple-300 transition">
+                    <p className="font-bold text-lg text-gray-800 mb-3">Soal Nomor {i} (Contoh)</p>
+                    <div className="mb-4">
+                      <p className="text-sm text-green-700 font-bold mb-1">✅ Kunci Jawaban: A</p>
+                      <p className="text-sm text-red-600 font-bold">❌ Jawaban Anda: B</p>
+                    </div>
+                    <div className="text-sm text-gray-700 bg-purple-50 p-4 rounded-lg leading-relaxed border border-purple-100">
+                      <strong className="text-purple-800 block mb-1">Pembahasan AI:</strong> 
+                      Ini adalah penjelasan sederhana untuk anak kelas 6 SD mengenai soal ini. AI akan menjelaskan mengapa jawaban A benar dan mengapa B salah dengan bahasa yang sangat mudah dimengerti dan menarik...
+                    </div>
+                  </div>
+                ))}
+                
+                <div className="text-right mt-8">
+                  <button onClick={() => setStep(2)} className="bg-purple-600 hover:bg-purple-700 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition">
+                    Buka Semua Pembahasan →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 2: PILIH SOAL & TAGIHAN */}
+            {step === 2 && (
+              <div className="bg-white p-8 rounded-xl shadow-md border text-center">
+                <h2 className="text-2xl font-bold mb-2">Pilih Soal yang Ingin Dibuka</h2>
+                <p className="text-gray-600 mb-6">Harga: <strong className="text-purple-600">Rp 2.000 / Soal</strong></p>
+                
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                  {[6, 7, 8, 9, 10, 11, 12, 13].map(i => (
+                    <label key={i} className={`border-2 p-4 rounded-xl cursor-pointer flex flex-col items-center transition ${selectedQuestions.includes(i) ? 'border-purple-500 bg-purple-50' : 'border-gray-200 hover:border-purple-300'}`}>
+                      <input 
+                        type="checkbox" 
+                        className="w-5 h-5 mb-2 accent-purple-600" 
+                        checked={selectedQuestions.includes(i)}
+                        onChange={() => handleCheckboxChange(i)}
+                      />
+                      <span className="font-bold text-gray-700">Soal {i}</span>
+                    </label>
+                  ))}
+                </div>
+
+                <div className="bg-gray-50 p-6 rounded-xl border mb-8 flex flex-col md:flex-row justify-between items-center">
+                  <span className="text-gray-600 font-bold text-lg mb-2 md:mb-0">Total Tagihan ({selectedQuestions.length} Soal):</span>
+                  <span className="text-3xl font-bold text-purple-700">Rp {totalTagihan.toLocaleString('id-ID')}</span>
+                </div>
+
+                <div className="flex gap-3 justify-center">
+                  <button onClick={() => setStep(1)} className="bg-gray-200 hover:bg-gray-300 px-6 py-3 rounded-lg font-bold text-gray-700 transition">Kembali</button>
+                  <button onClick={() => setStep(3)} disabled={selectedQuestions.length === 0} className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition">Lanjut ke Pembayaran</button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 3: PEMBAYARAN */}
+            {step === 3 && (
+              <div className="bg-white p-8 rounded-xl shadow-md border max-w-xl mx-auto text-center">
+                <h2 className="text-2xl font-bold mb-6">Konfirmasi Pembayaran</h2>
+                <div className="bg-blue-50 p-6 rounded-xl mb-6 border border-blue-200">
+                  <p className="text-gray-600 mb-2">Silakan transfer tepat sebesar:</p>
+                  <p className="text-4xl font-bold text-blue-800 mb-4">Rp {totalTagihan.toLocaleString('id-ID')}</p>
+                  <p className="text-sm font-bold text-gray-700">Bank BRI: 1234-5678-9012</p>
+                  <p className="text-sm text-gray-500">Atas Nama: Panitia PAI</p>
+                </div>
+                
+                <div className="border-2 border-dashed border-blue-400 p-10 rounded-xl mb-6 text-blue-500 bg-blue-50/50 hover:bg-blue-50 cursor-pointer transition">
+                  <span className="text-4xl block mb-2">📸</span>
+                  <span className="font-bold">Klik untuk Upload Bukti Transfer</span>
+                </div>
+                
+                <div className="flex gap-3 justify-center">
+                  <button onClick={() => setStep(2)} className="bg-gray-200 hover:bg-gray-300 px-6 py-3 rounded-lg font-bold text-gray-700 transition">Kembali</button>
+                  <button onClick={() => setStep(4)} className="bg-green-600 hover:bg-green-700 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition">Konfirmasi & Verifikasi</button>
+                </div>
+              </div>
+            )}
+
+            {/* STEP 4: SUKSES */}
+            {step === 4 && (
+              <div className="bg-green-50 p-10 rounded-xl shadow-md border-2 border-green-500 text-center max-w-xl mx-auto">
+                <div className="text-6xl mb-4">✅</div>
+                <h2 className="text-3xl font-bold text-green-700 mb-4">Pembayaran Berhasil!</h2>
+                <p className="text-gray-600 mb-8">Sistem telah memverifikasi nominal Anda dengan tepat. File PDF pembahasan Anda sudah siap diunduh.</p>
+                <button className="bg-green-600 hover:bg-green-700 text-white px-8 py-4 rounded-xl font-bold shadow-lg text-lg w-full transition transform hover:scale-105">
+                  ⬇️ Download Pembahasan ({selectedQuestions.length} Soal)
+                </button>
+              </div>
+            )}
+
+          </div>
+        )}
+
+      </section>
     </main>
   )
 }

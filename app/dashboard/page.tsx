@@ -106,7 +106,8 @@ export default function Dashboard() {
           <button onClick={() => router.push('/dashboard/rekap')} className="bg-orange-500 text-white px-4 py-2 rounded shadow text-sm font-medium">🏆 Rekap Nilai</button>
           
           {/* MENU ANALISIS UNTUK PENGAWAS & PANITIA */}
-          <div className="relative group">
+          <div className="          {/* MENU ANALISIS UNTUK PENGAWAS & PANITIA */}
+          <button onClick={() => router.push('/dashboard/analisis')} className="bg-blue-600 text-white px-4 py-2 rounded shadow text-sm font-medium">📊 Analisis & Premium</button>">
             <button className="bg-blue-600 text-white px-4 py-2 rounded shadow text-sm font-medium flex items-center gap-1">📊 Analisis ▼</button>
             <div className="absolute hidden group-hover:flex flex-col bg-white border shadow-lg rounded w-48 z-50 mt-1">
               <button onClick={() => router.push('/dashboard/analisis')} className="text-left px-4 py-2 hover:bg-gray-100 text-sm text-blue-700 font-medium">Analisis Butir Soal</button>
