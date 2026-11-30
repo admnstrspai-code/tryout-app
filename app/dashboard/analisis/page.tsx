@@ -27,6 +27,7 @@ export default function AnalisisPembahasan() {
   const [role, setRole] = useState('')
 
   // State Premium
+  const [isPremiumLocked, setIsPremiumLocked] = useState(true)
   const [exams, setExams] = useState<Exam[]>([])
   const [selectedExam, setSelectedExam] = useState<string>('')
   const [step, setStep] = useState(1)
@@ -34,14 +35,18 @@ export default function AnalisisPembahasan() {
 
   useEffect(() => {
     const initData = async () => {
-      // 1. Ambil daftar paket ujian (TO 1, 2, 3) untuk dropdown premium
+      // 1. Cek Status Kunci Premium
+      const { data: sett } = await supabase.from('settings').select('is_premium_locked').eq('id', 1).single()
+      if (sett) setIsPremiumLocked(sett.is_premium_locked)
+
+      // 2. Ambil daftar paket ujian (TO 1, 2, 3) untuk dropdown premium
       const { data: eData } = await supabase.from('exams').select('id, title').order('title')
       if (eData && eData.length > 0) {
         setExams(eData)
         setSelectedExam(eData[0].id)
       }
 
-      // 2. Ambil data identitas user & analisis per sekolah
+      // 3. Ambil data identitas user & analisis per sekolah
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
@@ -156,121 +161,129 @@ export default function AnalisisPembahasan() {
             <h1 className="text-2xl font-bold mb-2 text-purple-800">Pembahasan Soal Premium</h1>
             <p className="text-gray-600 mb-6">Dapatkan akses penuh ke pembahasan soal yang dibuat khusus Team Profesional dengan bahasa sederhana untuk anak SD.</p>
             
-            {/* DROPDOWN PILIHAN PAKET UJIAN */}
-            <div className="bg-purple-50 p-5 rounded-xl border border-purple-200 mb-8 shadow-sm flex flex-col md:flex-row items-center justify-between">
-              <div>
-                <h3 className="font-bold text-purple-900 mb-1">Pilih Paket Try Out</h3>
-                <p className="text-sm text-purple-700">Pastikan Anda memilih paket yang benar sebelum membeli.</p>
+            {isPremiumLocked ? (
+              <div className="bg-gray-100 border-2 border-dashed border-gray-400 p-12 rounded-xl text-center mt-8">
+                <div className="text-6xl mb-4">🚧</div>
+                <h2 className="text-2xl font-bold text-gray-700 mb-2">Dalam Pengembangan</h2>
+                <p className="text-gray-500">Fitur Pembahasan Premium sedang disiapkan. Silakan cek kembali nanti.</p>
               </div>
-              <select 
-                className="mt-3 md:mt-0 border-purple-400 border-2 p-3 rounded-lg font-bold text-purple-900 bg-white w-full md:w-auto"
-                value={selectedExam}
-                onChange={(e) => setSelectedExam(e.target.value)}
-              >
-                {exams.map(ex => <option key={ex.id} value={ex.id}>{ex.title}</option>)}
-              </select>
-            </div>
-
-            {/* STEP 1: PREVIEW 5 SOAL */}
-            {step === 1 && (
-              <div className="space-y-4">
-                <div className="bg-yellow-50 border-l-4 border-yellow-500 p-4 mb-6 rounded">
-                  <p className="font-bold text-yellow-800">Pratinjau 5 Soal Pertama</p>
-                  <p className="text-sm text-yellow-700">Akses penuh pembahasan (PDF) memerlukan biaya Rp 2.000/soal.</p>
+            ) : (
+              <>
+                {/* DROPDOWN PILIHAN PAKET UJIAN */}
+                <div className="bg-purple-50 p-5 rounded-xl border border-purple-200 mb-8 shadow-sm flex flex-col md:flex-row items-center justify-between">
+                  <div>
+                    <h3 className="font-bold text-purple-900 mb-1">Pilih Paket Try Out</h3>
+                    <p className="text-sm text-purple-700">Pastikan Anda memilih paket yang benar sebelum membeli.</p>
+                  </div>
+                  <select 
+                    className="mt-3 md:mt-0 border-purple-400 border-2 p-3 rounded-lg font-bold text-purple-900 bg-white w-full md:w-auto"
+                    value={selectedExam}
+                    onChange={(e) => setSelectedExam(e.target.value)}
+                  >
+                    {exams.map(ex => <option key={ex.id} value={ex.id}>{ex.title}</option>)}
+                  </select>
                 </div>
-                
-                {[1, 2, 3, 4, 5].map(i => (
-                  <div key={i} className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 hover:border-purple-300 transition">
-                    <p className="font-bold text-lg text-gray-800 mb-3">Soal Nomor {i} (Contoh)</p>
-                    <div className="mb-4">
-                      <p className="text-sm text-green-700 font-bold mb-1">✅ Kunci Jawaban: A</p>
-                      <p className="text-sm text-red-600 font-bold">❌ Jawaban Anda: B</p>
+
+                {/* STEP 1: PREVIEW 5 SOAL */}
+                {step === 1 && (
+                  <div className="space-y-4">
+                    <div className="bg-yellow-50 border-l-4 border-yellow-500 p-4 mb-6 rounded">
+                      <p className="font-bold text-yellow-800">Pratinjau 5 Soal Pertama</p>
+                      <p className="text-sm text-yellow-700">Akses penuh pembahasan (PDF) memerlukan biaya Rp 2.000/soal.</p>
                     </div>
-                    <div className="text-sm text-gray-700 bg-purple-50 p-4 rounded-lg leading-relaxed border border-purple-100">
-                      <strong className="text-purple-800 block mb-1">Pembahasan:</strong> 
-                      Ini adalah penjelasan sederhana untuk anak kelas 6 SD mengenai soal ini. Tim Profesional akan menjelaskan mengapa jawaban A benar dan mengapa B salah dengan bahasa yang sangat mudah dimengerti dan menarik...
+                    
+                    {[1, 2, 3, 4, 5].map(i => (
+                      <div key={i} className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 hover:border-purple-300 transition">
+                        <p className="font-bold text-lg text-gray-800 mb-3">Soal Nomor {i} (Contoh)</p>
+                        <div className="mb-4">
+                          <p className="text-sm text-green-700 font-bold mb-1">✅ Kunci Jawaban: A</p>
+                          <p className="text-sm text-red-600 font-bold">❌ Jawaban Anda: B</p>
+                        </div>
+                        <div className="text-sm text-gray-700 bg-purple-50 p-4 rounded-lg leading-relaxed border border-purple-100">
+                          <strong className="text-purple-800 block mb-1">Pembahasan:</strong> 
+                          Ini adalah penjelasan sederhana untuk anak kelas 6 SD mengenai soal ini. Tim Profesional akan menjelaskan mengapa jawaban A benar dan mengapa B salah dengan bahasa yang sangat mudah dimengerti dan menarik...
+                        </div>
+                      </div>
+                    ))}
+                    
+                    <div className="text-right mt-8">
+                      <button onClick={() => setStep(2)} className="bg-purple-600 hover:bg-purple-700 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition">
+                        Buka Semua Pembahasan →
+                      </button>
                     </div>
                   </div>
-                ))}
-                
-                <div className="text-right mt-8">
-                  <button onClick={() => setStep(2)} className="bg-purple-600 hover:bg-purple-700 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition">
-                    Buka Semua Pembahasan →
-                  </button>
-                </div>
-              </div>
+                )}
+
+                {/* STEP 2: PILIH SOAL & TAGIHAN */}
+                {step === 2 && (
+                  <div className="bg-white p-8 rounded-xl shadow-md border text-center">
+                    <h2 className="text-2xl font-bold mb-2">Pilih Soal yang Ingin Dibuka</h2>
+                    <p className="text-gray-600 mb-6">Harga: <strong className="text-purple-600">Rp 2.000 / Soal</strong></p>
+                    
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                      {[6, 7, 8, 9, 10, 11, 12, 13].map(i => (
+                        <label key={i} className={`border-2 p-4 rounded-xl cursor-pointer flex flex-col items-center transition ${selectedQuestions.includes(i) ? 'border-purple-500 bg-purple-50' : 'border-gray-200 hover:border-purple-300'}`}>
+                          <input 
+                            type="checkbox" 
+                            className="w-5 h-5 mb-2 accent-purple-600" 
+                            checked={selectedQuestions.includes(i)}
+                            onChange={() => handleCheckboxChange(i)}
+                          />
+                          <span className="font-bold text-gray-700">Soal {i}</span>
+                        </label>
+                      ))}
+                    </div>
+
+                    <div className="bg-gray-50 p-6 rounded-xl border mb-8 flex flex-col md:flex-row justify-between items-center">
+                      <span className="text-gray-600 font-bold text-lg mb-2 md:mb-0">Total Tagihan ({selectedQuestions.length} Soal):</span>
+                      <span className="text-3xl font-bold text-purple-700">Rp {totalTagihan.toLocaleString('id-ID')}</span>
+                    </div>
+
+                    <div className="flex gap-3 justify-center">
+                      <button onClick={() => setStep(1)} className="bg-gray-200 hover:bg-gray-300 px-6 py-3 rounded-lg font-bold text-gray-700 transition">Kembali</button>
+                      <button onClick={() => setStep(3)} disabled={selectedQuestions.length === 0} className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition">Lanjut ke Pembayaran</button>
+                    </div>
+                  </div>
+                )}
+
+                {/* STEP 3: PEMBAYARAN */}
+                {step === 3 && (
+                  <div className="bg-white p-8 rounded-xl shadow-md border max-w-xl mx-auto text-center">
+                    <h2 className="text-2xl font-bold mb-6">Konfirmasi Pembayaran</h2>
+                    <div className="bg-blue-50 p-6 rounded-xl mb-6 border border-blue-200">
+                      <p className="text-gray-600 mb-2">Silakan transfer tepat sebesar:</p>
+                      <p className="text-4xl font-bold text-blue-800 mb-4">Rp {totalTagihan.toLocaleString('id-ID')}</p>
+                      <p className="text-sm font-bold text-gray-700">Bank BRI: 1234-5678-9012</p>
+                      <p className="text-sm text-gray-500">Atas Nama: Panitia PAI</p>
+                    </div>
+                    
+                    <div className="border-2 border-dashed border-blue-400 p-10 rounded-xl mb-6 text-blue-500 bg-blue-50/50 hover:bg-blue-50 cursor-pointer transition">
+                      <span className="text-4xl block mb-2">📸</span>
+                      <span className="font-bold">Klik untuk Upload Bukti Transfer</span>
+                    </div>
+                    
+                    <div className="flex gap-3 justify-center">
+                      <button onClick={() => setStep(2)} className="bg-gray-200 hover:bg-gray-300 px-6 py-3 rounded-lg font-bold text-gray-700 transition">Kembali</button>
+                      <button onClick={() => setStep(4)} className="bg-green-600 hover:bg-green-700 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition">Konfirmasi & Verifikasi</button>
+                    </div>
+                  </div>
+                )}
+
+                {/* STEP 4: SUKSES */}
+                {step === 4 && (
+                  <div className="bg-green-50 p-10 rounded-xl shadow-md border-2 border-green-500 text-center max-w-xl mx-auto">
+                    <div className="text-6xl mb-4">✅</div>
+                    <h2 className="text-3xl font-bold text-green-700 mb-4">Pembayaran Berhasil!</h2>
+                    <p className="text-gray-600 mb-8">Sistem telah memverifikasi nominal Anda dengan tepat. File PDF pembahasan Anda sudah siap diunduh.</p>
+                    <button className="bg-green-600 hover:bg-green-700 text-white px-8 py-4 rounded-xl font-bold shadow-lg text-lg w-full transition transform hover:scale-105">
+                      ⬇️ Download Pembahasan ({selectedQuestions.length} Soal)
+                    </button>
+                  </div>
+                )}
+              </>
             )}
-
-            {/* STEP 2: PILIH SOAL & TAGIHAN */}
-            {step === 2 && (
-              <div className="bg-white p-8 rounded-xl shadow-md border text-center">
-                <h2 className="text-2xl font-bold mb-2">Pilih Soal yang Ingin Dibuka</h2>
-                <p className="text-gray-600 mb-6">Harga: <strong className="text-purple-600">Rp 2.000 / Soal</strong></p>
-                
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-                  {[6, 7, 8, 9, 10, 11, 12, 13].map(i => (
-                    <label key={i} className={`border-2 p-4 rounded-xl cursor-pointer flex flex-col items-center transition ${selectedQuestions.includes(i) ? 'border-purple-500 bg-purple-50' : 'border-gray-200 hover:border-purple-300'}`}>
-                      <input 
-                        type="checkbox" 
-                        className="w-5 h-5 mb-2 accent-purple-600" 
-                        checked={selectedQuestions.includes(i)}
-                        onChange={() => handleCheckboxChange(i)}
-                      />
-                      <span className="font-bold text-gray-700">Soal {i}</span>
-                    </label>
-                  ))}
-                </div>
-
-                <div className="bg-gray-50 p-6 rounded-xl border mb-8 flex flex-col md:flex-row justify-between items-center">
-                  <span className="text-gray-600 font-bold text-lg mb-2 md:mb-0">Total Tagihan ({selectedQuestions.length} Soal):</span>
-                  <span className="text-3xl font-bold text-purple-700">Rp {totalTagihan.toLocaleString('id-ID')}</span>
-                </div>
-
-                <div className="flex gap-3 justify-center">
-                  <button onClick={() => setStep(1)} className="bg-gray-200 hover:bg-gray-300 px-6 py-3 rounded-lg font-bold text-gray-700 transition">Kembali</button>
-                  <button onClick={() => setStep(3)} disabled={selectedQuestions.length === 0} className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition">Lanjut ke Pembayaran</button>
-                </div>
-              </div>
-            )}
-
-            {/* STEP 3: PEMBAYARAN */}
-            {step === 3 && (
-              <div className="bg-white p-8 rounded-xl shadow-md border max-w-xl mx-auto text-center">
-                <h2 className="text-2xl font-bold mb-6">Konfirmasi Pembayaran</h2>
-                <div className="bg-blue-50 p-6 rounded-xl mb-6 border border-blue-200">
-                  <p className="text-gray-600 mb-2">Silakan transfer tepat sebesar:</p>
-                  <p className="text-4xl font-bold text-blue-800 mb-4">Rp {totalTagihan.toLocaleString('id-ID')}</p>
-                  <p className="text-sm font-bold text-gray-700">Bank BRI: 1234-5678-9012</p>
-                  <p className="text-sm text-gray-500">Atas Nama: Panitia PAI</p>
-                </div>
-                
-                <div className="border-2 border-dashed border-blue-400 p-10 rounded-xl mb-6 text-blue-500 bg-blue-50/50 hover:bg-blue-50 cursor-pointer transition">
-                  <span className="text-4xl block mb-2">📸</span>
-                  <span className="font-bold">Klik untuk Upload Bukti Transfer</span>
-                </div>
-                
-                <div className="flex gap-3 justify-center">
-                  <button onClick={() => setStep(2)} className="bg-gray-200 hover:bg-gray-300 px-6 py-3 rounded-lg font-bold text-gray-700 transition">Kembali</button>
-                  <button onClick={() => setStep(4)} className="bg-green-600 hover:bg-green-700 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition">Konfirmasi & Verifikasi</button>
-                </div>
-              </div>
-            )}
-
-            {/* STEP 4: SUKSES */}
-            {step === 4 && (
-              <div className="bg-green-50 p-10 rounded-xl shadow-md border-2 border-green-500 text-center max-w-xl mx-auto">
-                <div className="text-6xl mb-4">✅</div>
-                <h2 className="text-3xl font-bold text-green-700 mb-4">Pembayaran Berhasil!</h2>
-                <p className="text-gray-600 mb-8">Sistem telah memverifikasi nominal Anda dengan tepat. File PDF pembahasan Anda sudah siap diunduh.</p>
-                <button className="bg-green-600 hover:bg-green-700 text-white px-8 py-4 rounded-xl font-bold shadow-lg text-lg w-full transition transform hover:scale-105">
-                  ⬇️ Download Pembahasan ({selectedQuestions.length} Soal)
-                </button>
-              </div>
-            )}
-
           </div>
         )}
-
       </section>
     </main>
   )

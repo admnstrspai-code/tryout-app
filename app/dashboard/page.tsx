@@ -16,7 +16,9 @@ export default function Dashboard() {
   const [siswaSekolah, setSiswaSekolah] = useState<Siswa[]>([])
   const [role, setRole] = useState<string>('')
   const [sekolah, setSekolah] = useState<string>('')
+  
   const [lockMode, setLockMode] = useState<string>('none')
+  const [isPremiumLocked, setIsPremiumLocked] = useState<boolean>(true)
 
   const loadData = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser()
@@ -32,6 +34,8 @@ export default function Dashboard() {
       else if (sett.lock_soal) setLockMode('soal')
       else if (sett.lock_siswa) setLockMode('siswa')
       else setLockMode('none')
+      
+      setIsPremiumLocked(sett.is_premium_locked)
     }
 
     const { data: sData } = await supabase.from('sessions').select('id, status, locked_at, user_id, score, profiles!inner(full_name, sekolah, role)').eq('profiles.role', 'siswa').order('locked_at', { ascending: false, nullsFirst: false })
@@ -48,13 +52,22 @@ export default function Dashboard() {
 
   useEffect(() => {
     loadData()
-    const ch = supabase.channel('guru').on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, loadData).on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, loadData).subscribe()
+    const ch = supabase.channel('guru')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, loadData)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, loadData)
+      .subscribe()
     return () => { supabase.removeChannel(ch) }
   }, [loadData])
 
   const handleLockChange = async (mode: string) => {
     setLockMode(mode)
     await supabase.from('settings').update({ lock_soal: mode === 'soal' || mode === 'both', lock_siswa: mode === 'siswa' || mode === 'both' }).eq('id', 1)
+    loadData()
+  }
+
+  const togglePremiumLock = async () => {
+    const newState = !isPremiumLocked
+    await supabase.from('settings').update({ is_premium_locked: newState }).eq('id', 1)
     loadData()
   }
 
@@ -106,18 +119,23 @@ export default function Dashboard() {
           
           <button onClick={() => router.push('/dashboard/rekap')} className="bg-orange-500 text-white px-4 py-2 rounded shadow text-sm font-medium">🏆 Rekap Nilai</button>
           
-          {/* MENU ANALISIS TERPADU */}
           <button onClick={() => router.push('/dashboard/analisis')} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded shadow text-sm font-medium transition">
             📊 Analisis & Premium
           </button>
 
           {isSuperAdmin && (
-            <select value={lockMode} onChange={(e) => handleLockChange(e.target.value)} className="px-4 py-2 rounded shadow text-sm font-bold bg-red-600 text-white cursor-pointer">
-              <option value="none">🔓 Buka Semua</option>
-              <option value="soal">🔒 Kunci Soal</option>
-              <option value="siswa">🔒 Kunci Siswa</option>
-              <option value="both">🔒 Kunci Keduanya</option>
-            </select>
+            <>
+              <select value={lockMode} onChange={(e) => handleLockChange(e.target.value)} className="px-4 py-2 rounded shadow text-sm font-bold bg-red-600 text-white cursor-pointer">
+                <option value="none">🔓 Buka Semua</option>
+                <option value="soal">🔒 Kunci Soal</option>
+                <option value="siswa">🔒 Kunci Siswa</option>
+                <option value="both">🔒 Kunci Keduanya</option>
+              </select>
+
+              <button onClick={togglePremiumLock} className={`px-4 py-2 rounded shadow text-sm font-bold ${isPremiumLocked ? 'bg-gray-600 text-white' : 'bg-purple-600 text-white'}`}>
+                {isPremiumLocked ? '🔒 Premium Terkunci' : '🔓 Premium Aktif'}
+              </button>
+            </>
           )}
           <button onClick={() => { supabase.auth.signOut(); router.push('/') }} className="bg-gray-800 text-white px-4 py-2 rounded shadow text-sm font-medium">Logout</button>
         </div>
@@ -141,7 +159,6 @@ export default function Dashboard() {
         </section>
       )}
 
-      {/* TABEL SISWA TERKUNCI & MONITORING */}
       <section className="mb-6">
         <h2 className="text-red-700 font-semibold mb-2">🔴 Siswa Terkunci ({locked.length})</h2>
         <table className="w-full border">
