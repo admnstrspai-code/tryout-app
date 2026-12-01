@@ -46,7 +46,7 @@ export default function AnalisisPembahasan() {
         setSelectedExam(eData[0].id)
       }
 
-      // 3. Ambil data identitas user & analisis per sekolah
+      // 3. Ambil data identitas user & analisis
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
@@ -54,10 +54,14 @@ export default function AnalisisPembahasan() {
       if (!prof) return
       setRole(prof.role)
 
-      let query = supabase.from('analisis_per_sekolah').select('*').order('nomor_soal')
-      
+      // LOGIKA PEMILIHAN VIEW YANG BENAR
+      let query;
       if (prof.role === 'pengawas' || prof.role === 'guru') {
-        query = query.eq('sekolah', prof.sekolah)
+        // Jika Pengawas, ambil dari view per sekolah dan filter sekolahnya
+        query = supabase.from('analisis_per_sekolah').select('*').eq('sekolah', prof.sekolah).order('nomor_soal')
+      } else {
+        // Jika Admin/Panitia, ambil dari view global (tidak duplikat)
+        query = supabase.from('analisis_butir_soal').select('*').order('nomor_soal')
       }
       
       const { data: aData } = await query
