@@ -65,15 +65,22 @@ export default function ManajemenUser() {
     setLoading(false); loadData()
   }
 
-  const handleResetSession = async (userId: string) => {
+    const handleResetSession = async (userId: string) => {
     const hasSession = sessions.some(s => s.user_id === userId)
     if (!hasSession) return alert('Tidak bisa reset karena siswa belum melakukan ujian.')
     if (!confirm('Reset sesi ujian? Siswa harus mengerjakan dari awal.')) return
     
     setLoading(true)
-    const res = await fetch('/api/admin/create-users', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId, type: 'reset' }) })
-    const result = await res.json()
-    alert(result.success ? 'Sesi ujian berhasil direset.' : `Gagal reset: ${result.error}`)
+    
+    // HAPUS LANGSUNG DARI DATABASE
+    const { error } = await supabase.from('sessions').delete().eq('user_id', userId)
+    
+    if (error) {
+      alert(`Gagal reset: ${error.message}`)
+    } else {
+      alert('Sesi ujian berhasil direset.')
+    }
+    
     setLoading(false); loadData()
   }
 

@@ -8,12 +8,14 @@ import { useRouter } from 'next/navigation'
 type Row = { id: string; status: string; locked_at: string|null; user_id: string; profiles: { full_name: string; sekolah: string }; score: number|null }
 type Exam = { id: string; title: string; is_open: boolean; minimum_minutes: number; token: string }
 type Siswa = { id: string; full_name: string }
+type SchoolStat = { nama: string; total: number; selesai: number; proses: number; belum: number; pelanggaran: number }
 
 export default function Dashboard() {
   const router = useRouter()
   const [rows, setRows] = useState<Row[]>([])
   const [exams, setExams] = useState<Exam[]>([])
   const [siswaSekolah, setSiswaSekolah] = useState<Siswa[]>([])
+  const [schoolStats, setSchoolStats] = useState<SchoolStat[]>([])
   const [role, setRole] = useState<string>('')
   const [sekolah, setSekolah] = useState<string>('')
   
@@ -34,7 +36,6 @@ export default function Dashboard() {
       else if (sett.lock_soal) setLockMode('soal')
       else if (sett.lock_siswa) setLockMode('siswa')
       else setLockMode('none')
-      
       setIsPremiumLocked(sett.is_premium_locked)
     }
 
@@ -47,6 +48,27 @@ export default function Dashboard() {
     if (currentRole === 'pengawas' && currentSekolah) {
       const { data: siswaData } = await supabase.from('profiles').select('id, full_name').eq('role', 'siswa').ilike('sekolah', currentSekolah.trim()).order('full_name')
       if (siswaData) setSiswaSekolah(siswaData as Siswa[])
+    }
+
+    // RESTORE: Logika Statistik Per Sekolah untuk Admin/Panitia
+    if (currentRole === 'admin' || currentRole === 'panitia') {
+      const { data: allSiswa } = await supabase.from('profiles').select('id, sekolah').eq('role', 'siswa')
+      const { data: allSessions } = await supabase.from('sessions').select('user_id, status')
+
+      if (allSiswa) {
+        const stats: Record<string, SchoolStat> = {}
+        allSiswa.forEach(siswa => {
+          const sch = siswa.sekolah || 'Tanpa Sekolah'
+          if (!stats[sch]) stats[sch] = { nama: sch, total: 0, selesai: 0, proses: 0, belum: 0, pelanggaran: 0 }
+          stats[sch].total++
+          const sesi = allSessions?.find(s => s.user_id === siswa.id)
+          if (!sesi) stats[sch].belum++
+          else if (sesi.status === 'finished') stats[sch].selesai++
+          else if (sesi.status === 'locked') stats[sch].pelanggaran++
+          else if (sesi.status === 'active') stats[sch].proses++
+        })
+        setSchoolStats(Object.values(stats).sort((a, b) => a.nama.localeCompare(b.nama)))
+      }
     }
   }, [])
 
@@ -89,7 +111,8 @@ export default function Dashboard() {
   const unlock = async (id: string) => {
     if (confirm('Buka kunci siswa ini?')) {
       const { error } = await supabase.rpc('unlock_session', { p_session_id: id })
-      if (error) alert(error.message); else loadData()
+      if (error) alert('Gagal unlock: ' + error.message)
+      else loadData()
     }
   }
 
@@ -102,7 +125,7 @@ export default function Dashboard() {
   const lockSiswaActive = (lockMode === 'siswa' || lockMode === 'both') && role === 'panitia'
 
   return (
-    <main className="p-6 max-w-6xl mx-auto">
+    <main className="p-6 max-w-7xl mx-auto">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
         <div>
           <h1 className="text-2xl font-bold">Dashboard</h1>
@@ -206,6 +229,49 @@ export default function Dashboard() {
               {done.length===0 && <tr className="bg-white"><td colSpan={4} className="p-4 text-gray-500 text-center">Belum ada siswa selesai.</td></tr>}
             </tbody>
           </table>
+        </section>
+      )}
+
+      {/* KOTAK STATISTIK PER SEKOLAH YANG DIKEMBALIKAN */}
+      {isPanitia && (
+        <section className="mt-12 mb-10">
+          <h2 className="text-2xl font-bold text-gray-800 mb-4 border-b pb-2">🏫 Statistik Ujian Per Sekolah (Realtime)</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            {schoolStats.map((sch, idx) => {
+              let cardColor = 'bg-gray-50 border-gray-300'
+              let badgeColor = 'bg-gray-200 text-gray-700'
+              let statusText = 'Belum Mulai'
+              
+              if (sch.selesai === sch.total && sch.total > 0) {
+                cardColor = 'bg-green-50 border-green-400 shadow-green-100'
+                badgeColor = 'bg-green-500 text-white'
+                statusText = 'Tuntas'
+              } else if (sch.selesai > 0 || sch.proses > 0 || sch.pelanggaran > 0) {
+                cardColor = 'bg-yellow-50 border-yellow-400 shadow-yellow-100'
+                badgeColor = 'bg-yellow-500 text-white'
+                statusText = 'Berjalan'
+              }
+
+              return (
+                <div key={idx} className={`p-4 rounded-xl border-2 shadow-sm transition-all hover:scale-[1.02] ${cardColor}`}>
+                  <div className="flex justify-between items-start mb-3">
+                    <h3 className="font-bold text-lg leading-tight flex-1 pr-2 text-gray-800">{sch.nama}</h3>
+                    <span className={`text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-wider ${badgeColor}`}>{statusText}</span>
+                  </div>
+                  <div className="bg-white rounded-lg p-3 text-sm space-y-1.5 border shadow-inner">
+                    <div className="flex justify-between font-bold border-b pb-2 mb-2 text-base text-gray-700">
+                      <span>Total Peserta</span><span>{sch.total}</span>
+                    </div>
+                    <div className="flex justify-between"><span className="text-blue-600 font-medium">✅ Selesai</span><span className="font-bold">{sch.selesai}</span></div>
+                    <div className="flex justify-between"><span className="text-green-600 font-medium">⏳ Mengerjakan</span><span className="font-bold">{sch.proses}</span></div>
+                    <div className="flex justify-between"><span className="text-gray-500 font-medium">💤 Belum Mulai</span><span className="font-bold">{sch.belum}</span></div>
+                    <div className="flex justify-between"><span className="text-red-600 font-medium">⚠️ Pelanggaran</span><span className="font-bold">{sch.pelanggaran}</span></div>
+                  </div>
+                </div>
+              )
+            })}
+            {schoolStats.length === 0 && <p className="text-gray-500 col-span-full text-center py-10">Belum ada data siswa.</p>}
+          </div>
         </section>
       )}
     </main>
