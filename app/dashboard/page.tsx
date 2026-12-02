@@ -21,6 +21,7 @@ export default function Dashboard() {
   
   const [lockMode, setLockMode] = useState<string>('none')
   const [isPremiumLocked, setIsPremiumLocked] = useState<boolean>(true)
+  const [loadingReset, setLoadingReset] = useState(false)
 
   const loadData = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser()
@@ -50,7 +51,6 @@ export default function Dashboard() {
       if (siswaData) setSiswaSekolah(siswaData as Siswa[])
     }
 
-    // RESTORE: Logika Statistik Per Sekolah untuk Admin/Panitia
     if (currentRole === 'admin' || currentRole === 'panitia') {
       const { data: allSiswa } = await supabase.from('profiles').select('id, sekolah').eq('role', 'siswa')
       const { data: allSessions } = await supabase.from('sessions').select('user_id, status')
@@ -80,6 +80,48 @@ export default function Dashboard() {
       .subscribe()
     return () => { supabase.removeChannel(ch) }
   }, [loadData])
+
+  // --- FITUR RESET PER SEKOLAH ---
+  const handleResetSchool = async (schoolName: string) => {
+    if (!confirm(`⚠️ PERINGATAN!\n\nAnda akan mereset semua data ujian (jawaban, nilai, pelanggaran) untuk siswa dari sekolah:\n\n"${schoolName}"\n\nAkun siswa tidak akan terhapus, hanya data ujiannya saja yang hilang. Lanjutkan?`)) return
+    
+    setLoadingReset(true)
+    try {
+      // 1. Dapatkan semua ID siswa di sekolah ini
+      const { data: siswaData } = await supabase.from('profiles').select('id').eq('sekolah', schoolName).eq('role', 'siswa')
+      if (!siswaData || siswaData.length === 0) throw new Error('Tidak ada siswa di sekolah ini.')
+      
+      const userIds = siswaData.map(s => s.id)
+
+      // 2. Hapus sesi ujian mereka (Jawaban & Pelanggaran otomatis terhapus karena ON DELETE CASCADE)
+      const { error } = await supabase.from('sessions').delete().in('user_id', userIds)
+      if (error) throw error
+      
+      alert(`✅ Data ujian untuk sekolah ${schoolName} berhasil direset.`)
+      loadData()
+    } catch (err: any) {
+      alert('Gagal reset sekolah: ' + err.message)
+    }
+    setLoadingReset(false)
+  }
+
+  // --- FITUR RESET GLOBAL (SEMUA SEKOLAH) ---
+  const handleResetGlobal = async () => {
+    if (!confirm(`🚨 PERINGATAN SANGAT KERAS! 🚨\n\nAnda akan mereset SELURUH data ujian di SEMUA SEKOLAH.\nSemua siswa akan kembali ke status "Belum Ujian".\n\nAksi ini tidak bisa dibatalkan! Yakin?`)) return
+    if (!confirm(`Konfirmasi Terakhir:\n\nHapus semua data ujian secara global?`)) return
+    
+    setLoadingReset(true)
+    try {
+      const { error } = await supabase.from('sessions').delete().neq('id', '00000000-0000-0000-0000-000000000000')
+      if (error) throw error
+      
+      alert('✅ Seluruh data ujian di semua sekolah berhasil direset.')
+      loadData()
+    } catch (err: any) {
+      alert('Gagal reset global: ' + err.message)
+    }
+    setLoadingReset(false)
+  }
 
   const handleLockChange = async (mode: string) => {
     setLockMode(mode)
@@ -232,10 +274,20 @@ export default function Dashboard() {
         </section>
       )}
 
-      {/* KOTAK STATISTIK PER SEKOLAH YANG DIKEMBALIKAN */}
+      {/* KOTAK STATISTIK PER SEKOLAH DENGAN TOMBOL RESET */}
       {isPanitia && (
         <section className="mt-12 mb-10">
-          <h2 className="text-2xl font-bold text-gray-800 mb-4 border-b pb-2">🏫 Statistik Ujian Per Sekolah (Realtime)</h2>
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 border-b pb-2 gap-2">
+            <h2 className="text-2xl font-bold text-gray-800">🏫 Statistik Ujian Per Sekolah (Realtime)</h2>
+            <button 
+              onClick={handleResetGlobal}
+              disabled={loadingReset}
+              className="bg-red-600 hover:bg-red-700 text-white px-5 py-2 rounded-lg font-bold shadow transition disabled:opacity-50"
+            >
+              🚨 {loadingReset ? 'Memproses...' : 'RESET UJIAN GLOBAL'}
+            </button>
+          </div>
+          
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {schoolStats.map((sch, idx) => {
               let cardColor = 'bg-gray-50 border-gray-300'
@@ -253,12 +305,12 @@ export default function Dashboard() {
               }
 
               return (
-                <div key={idx} className={`p-4 rounded-xl border-2 shadow-sm transition-all hover:scale-[1.02] ${cardColor}`}>
+                <div key={idx} className={`p-4 rounded-xl border-2 shadow-sm transition-all hover:scale-[1.02] ${cardColor} relative flex flex-col`}>
                   <div className="flex justify-between items-start mb-3">
                     <h3 className="font-bold text-lg leading-tight flex-1 pr-2 text-gray-800">{sch.nama}</h3>
                     <span className={`text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-wider ${badgeColor}`}>{statusText}</span>
                   </div>
-                  <div className="bg-white rounded-lg p-3 text-sm space-y-1.5 border shadow-inner">
+                  <div className="bg-white rounded-lg p-3 text-sm space-y-1.5 border shadow-inner mb-3 flex-1">
                     <div className="flex justify-between font-bold border-b pb-2 mb-2 text-base text-gray-700">
                       <span>Total Peserta</span><span>{sch.total}</span>
                     </div>
@@ -267,6 +319,15 @@ export default function Dashboard() {
                     <div className="flex justify-between"><span className="text-gray-500 font-medium">💤 Belum Mulai</span><span className="font-bold">{sch.belum}</span></div>
                     <div className="flex justify-between"><span className="text-red-600 font-medium">⚠️ Pelanggaran</span><span className="font-bold">{sch.pelanggaran}</span></div>
                   </div>
+                  
+                  {/* TOMBOL RESET PER SEKOLAH */}
+                  <button 
+                    onClick={() => handleResetSchool(sch.nama)}
+                    disabled={loadingReset || sch.total === 0}
+                    className="w-full bg-white border border-red-300 text-red-600 hover:bg-red-50 font-bold py-2 rounded text-xs transition disabled:opacity-50"
+                  >
+                    🔄 Reset Sekolah Ini
+                  </button>
                 </div>
               )
             })}
