@@ -81,19 +81,15 @@ export default function Dashboard() {
     return () => { supabase.removeChannel(ch) }
   }, [loadData])
 
-  // --- FITUR RESET PER SEKOLAH ---
   const handleResetSchool = async (schoolName: string) => {
     if (!confirm(`⚠️ PERINGATAN!\n\nAnda akan mereset semua data ujian (jawaban, nilai, pelanggaran) untuk siswa dari sekolah:\n\n"${schoolName}"\n\nAkun siswa tidak akan terhapus, hanya data ujiannya saja yang hilang. Lanjutkan?`)) return
     
     setLoadingReset(true)
     try {
-      // 1. Dapatkan semua ID siswa di sekolah ini
       const { data: siswaData } = await supabase.from('profiles').select('id').eq('sekolah', schoolName).eq('role', 'siswa')
       if (!siswaData || siswaData.length === 0) throw new Error('Tidak ada siswa di sekolah ini.')
       
       const userIds = siswaData.map(s => s.id)
-
-      // 2. Hapus sesi ujian mereka (Jawaban & Pelanggaran otomatis terhapus karena ON DELETE CASCADE)
       const { error } = await supabase.from('sessions').delete().in('user_id', userIds)
       if (error) throw error
       
@@ -105,7 +101,6 @@ export default function Dashboard() {
     setLoadingReset(false)
   }
 
-  // --- FITUR RESET GLOBAL (SEMUA SEKOLAH) ---
   const handleResetGlobal = async () => {
     if (!confirm(`🚨 PERINGATAN SANGAT KERAS! 🚨\n\nAnda akan mereset SELURUH data ujian di SEMUA SEKOLAH.\nSemua siswa akan kembali ke status "Belum Ujian".\n\nAksi ini tidak bisa dibatalkan! Yakin?`)) return
     if (!confirm(`Konfirmasi Terakhir:\n\nHapus semua data ujian secara global?`)) return
@@ -274,18 +269,21 @@ export default function Dashboard() {
         </section>
       )}
 
-      {/* KOTAK STATISTIK PER SEKOLAH DENGAN TOMBOL RESET */}
       {isPanitia && (
         <section className="mt-12 mb-10">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 border-b pb-2 gap-2">
             <h2 className="text-2xl font-bold text-gray-800">🏫 Statistik Ujian Per Sekolah (Realtime)</h2>
-            <button 
-              onClick={handleResetGlobal}
-              disabled={loadingReset}
-              className="bg-red-600 hover:bg-red-700 text-white px-5 py-2 rounded-lg font-bold shadow transition disabled:opacity-50"
-            >
-              🚨 {loadingReset ? 'Memproses...' : 'RESET UJIAN GLOBAL'}
-            </button>
+            
+            {/* TOMBOL RESET GLOBAL HANYA UNTUK ADMIN */}
+            {role === 'admin' && (
+              <button 
+                onClick={handleResetGlobal}
+                disabled={loadingReset}
+                className="bg-red-600 hover:bg-red-700 text-white px-5 py-2 rounded-lg font-bold shadow transition disabled:opacity-50"
+              >
+                🚨 {loadingReset ? 'Memproses...' : 'RESET UJIAN GLOBAL'}
+              </button>
+            )}
           </div>
           
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -320,14 +318,16 @@ export default function Dashboard() {
                     <div className="flex justify-between"><span className="text-red-600 font-medium">⚠️ Pelanggaran</span><span className="font-bold">{sch.pelanggaran}</span></div>
                   </div>
                   
-                  {/* TOMBOL RESET PER SEKOLAH */}
-                  <button 
-                    onClick={() => handleResetSchool(sch.nama)}
-                    disabled={loadingReset || sch.total === 0}
-                    className="w-full bg-white border border-red-300 text-red-600 hover:bg-red-50 font-bold py-2 rounded text-xs transition disabled:opacity-50"
-                  >
-                    🔄 Reset Sekolah Ini
-                  </button>
+                  {/* TOMBOL RESET PER SEKOLAH HANYA UNTUK ADMIN */}
+                  {role === 'admin' && (
+                    <button 
+                      onClick={() => handleResetSchool(sch.nama)}
+                      disabled={loadingReset || sch.total === 0}
+                      className="w-full bg-white border border-red-300 text-red-600 hover:bg-red-50 font-bold py-2 rounded text-xs transition disabled:opacity-50"
+                    >
+                      🔄 Reset Sekolah Ini
+                    </button>
+                  )}
                 </div>
               )
             })}
