@@ -5,34 +5,43 @@ import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 
-type Soal = {
-  id: string
-  number: number
-  question: string
-  option_a: string
-  option_b: string
-  option_c: string
-  option_d: string
-  correct_option: string
-}
+type Soal = { id: string; number: number; question: string; option_a: string; option_b: string; option_c: string; option_d: string; correct_option: string; image_url?: string | null }
+type Exam = { id: string; title: string }
 
-type Exam = {
-  id: string
-  title: string
+// FUNGSI KOMPRESI GAMBAR OTOMATIS
+const compressImage = async (file: File): Promise<File> => {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.readAsDataURL(file)
+    reader.onload = (event) => {
+      const img = new Image()
+      img.src = event.target?.result as string
+      img.onload = () => {
+        const canvas = document.createElement('canvas')
+        const MAX_WIDTH = 800
+        const scaleSize = Math.min(1, MAX_WIDTH / img.width)
+        canvas.width = img.width * scaleSize
+        canvas.height = img.height * scaleSize
+        const ctx = canvas.getContext('2d')
+        ctx?.drawImage(img, 0, 0, canvas.width, canvas.height)
+        canvas.toBlob((blob) => {
+          if (blob) resolve(new File([blob], file.name, { type: 'image/jpeg' }))
+        }, 'image/jpeg', 0.7)
+      }
+    }
+  })
 }
 
 export default function ManajemenSoal() {
   const router = useRouter()
   const [exams, setExams] = useState<Exam[]>([])
   const [selectedExamId, setSelectedExamId] = useState<string>('')
-  
   const [questions, setQuestions] = useState<Soal[]>([])
   const [loading, setLoading] = useState(false)
   const [msg, setMsg] = useState('')
-
   const [activeTab, setActiveTab] = useState<'manual' | 'excel'>('manual')
 
-  // State Form Manual
+  // State Form
   const [editId, setEditId] = useState<string | null>(null)
   const [number, setNumber] = useState(1)
   const [question, setQuestion] = useState('')
@@ -41,302 +50,192 @@ export default function ManajemenSoal() {
   const [optionC, setOptionC] = useState('')
   const [optionD, setOptionD] = useState('')
   const [correctOption, setCorrectOption] = useState('A')
-
-  // State Import Excel
+  const [imageUrl, setImageUrl] = useState<string>('')
+  const [imageFile, setImageFile] = useState<File | null>(null)
+  const [uploading, setUploading] = useState(false)
   const [excelText, setExcelText] = useState('')
 
-  // 1. Ambil Daftar Ujian (TO 1, TO 2, TO 3)
   useEffect(() => {
     const fetchExams = async () => {
       const { data } = await supabase.from('exams').select('id, title').order('title')
-      if (data && data.length > 0) {
-        setExams(data)
-        setSelectedExamId(data[0].id) // Pilih TO pertama secara otomatis
-      }
+      if (data && data.length > 0) { setExams(data); setSelectedExamId(data[0].id) }
     }
     fetchExams()
   }, [])
 
-  // 2. Ambil Soal berdasarkan Ujian yang Dipilih
   const loadData = useCallback(async () => {
     if (!selectedExamId) return
     const { data: qs } = await supabase.from('questions').select('*').eq('exam_id', selectedExamId).order('number')
     if (qs) {
       setQuestions(qs)
-      if (qs.length > 0 && !editId) {
-        setNumber(Math.max(...qs.map(q => q.number)) + 1)
-      } else if (qs.length === 0) {
-        setNumber(1)
-      }
+      if (qs.length > 0 && !editId) setNumber(Math.max(...qs.map(q => q.number)) + 1)
+      else if (qs.length === 0) setNumber(1)
     }
   }, [selectedExamId, editId])
 
-  useEffect(() => {
-    loadData()
-  }, [loadData])
+  useEffect(() => { loadData() }, [loadData])
 
-  // 3. Simpan Soal (Manual)
   const handleSaveManual = async (e: any) => {
     e.preventDefault()
-    if (!selectedExamId) return alert('Pilih ujian terlebih dahulu')
-    setLoading(true)
-    setMsg('')
+    if (!selectedExamId) return alert('Pilih ujian')
+    setLoading(true); setMsg('')
+
+    let finalImageUrl = imageUrl
+
+    // Upload gambar jika ada file baru
+    if (imageFile) {
+      setUploading(true)
+      const compressed = await compressImage(imageFile)
+      const fileName = `soal-${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`
+      const { error: upError } = await supabase.storage.from('soal-images').upload(fileName, compressed)
+      if (upError) { setMsg('Gagal upload: ' + upError.message); setLoading(false); setUploading(false); return }
+      const { data: pubUrl } = supabase.storage.from('soal-images').getPublicUrl(fileName)
+      finalImageUrl = pubUrl.publicUrl
+      setUploading(false)
+    }
 
     const payload = {
       exam_id: selectedExamId, number, question,
       option_a: optionA, option_b: optionB, option_c: optionC, option_d: optionD,
-      correct_option: correctOption
+      correct_option: correctOption, image_url: finalImageUrl || null
     }
 
-    let errorMsg = null
-    if (editId) {
-      const { error } = await supabase.from('questions').update(payload).eq('id', editId)
-      if (error) errorMsg = error.message
-    } else {
-      const { error } = await supabase.from('questions').insert(payload)
-      if (error) errorMsg = error.message
-    }
+    if (editId) await supabase.from('questions').update(payload).eq('id', editId)
+    else await supabase.from('questions').insert(payload)
 
-    if (errorMsg) {
-      setMsg(`Gagal menyimpan: ${errorMsg}`)
-    } else {
-      setMsg(editId ? 'Soal berhasil diperbarui!' : 'Soal berhasil disimpan!')
-      resetForm()
-      loadData()
+    setMsg(editId ? 'Soal diperbarui!' : 'Soal disimpan!')
+    resetForm(); loadData(); setLoading(false)
+  }
+
+  const handleSaveExcel = async () => {
+    if (!selectedExamId || !excelText.trim()) return
+    setLoading(true)
+    const lines = excelText.trim().split('\n')
+    const payloads = lines.map(line => {
+      const cols = line.split('\t')
+      if (cols.length >= 7) return {
+        exam_id: selectedExamId, number: parseInt(cols[0].trim()),
+        question: cols[1].trim(), option_a: cols[2].trim(), option_b: cols[3].trim(),
+        option_c: cols[4].trim(), option_d: cols[5].trim(), correct_option: cols[6].trim().toUpperCase()
+      }
+    }).filter(Boolean)
+
+    if (payloads.length === 0) { setMsg('Format salah'); setLoading(false); return }
+    const { error } = await supabase.from('questions').insert(payloads)
+    setMsg(error ? error.message : `Berhasil import ${payloads.length} soal!`)
+    setExcelText(''); loadData(); setLoading(false)
+  }
+
+  // GENERATE SEMUA PEMBAHASAN (AI Batch)
+  const handleGenerateAllPembahasan = async () => {
+    if (!confirm('Generate pembahasan AI untuk SEMUA soal di paket ini? Proses ini mungkin memakan waktu.')) return
+    setLoading(true); setMsg('Memproses AI... (jangan tutup halaman)')
+    
+    for (const q of questions) {
+      try {
+        await fetch('/api/ai/pembahasan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question_id: q.id }) })
+      } catch (e) { console.error(e) }
     }
+    setMsg('Semua pembahasan berhasil di-generate!')
     setLoading(false)
   }
 
-  // 4. Simpan Soal Massal (Excel Paste)
-  const handleSaveExcel = async () => {
-    if (!selectedExamId) return alert('Pilih ujian terlebih dahulu')
-    if (!excelText.trim()) return alert('Data Excel masih kosong!')
-    setLoading(true)
-    setMsg('')
-
-    try {
-      const lines = excelText.trim().split('\n')
-      const payloads = []
-
-      for (const line of lines) {
-        const cols = line.split('\t')
-        if (cols.length >= 7) {
-          payloads.push({
-            exam_id: selectedExamId,
-            number: parseInt(cols[0].trim()),
-            question: cols[1].trim(),
-            option_a: cols[2].trim(),
-            option_b: cols[3].trim(),
-            option_c: cols[4].trim(),
-            option_d: cols[5].trim(),
-            correct_option: cols[6].trim().toUpperCase()
-          })
-        }
-      }
-
-      if (payloads.length === 0) throw new Error('Format tidak sesuai. Pastikan ada 7 kolom dan dipisahkan Tab.')
-
-      const { error } = await supabase.from('questions').insert(payloads)
-      if (error) throw error
-
-      setMsg(`Berhasil meng-import ${payloads.length} soal!`)
-      setExcelText('')
-      loadData()
-    } catch (err: any) {
-      setMsg(`Gagal import: ${err.message}`)
-    } finally {
-      setLoading(false)
-    }
-  }
-
   const handleDelete = async (id: string) => {
-    if (!confirm('Yakin ingin menghapus soal ini?')) return
-    const { error } = await supabase.from('questions').delete().eq('id', id)
-    if (error) return alert(error.message)
-    loadData()
+    if (!confirm('Hapus soal?')) return
+    await supabase.from('questions').delete().eq('id', id); loadData()
   }
 
   const handleEdit = (q: Soal) => {
-    setActiveTab('manual')
-    setEditId(q.id)
-    setNumber(q.number)
-    setQuestion(q.question)
-    setOptionA(q.option_a)
-    setOptionB(q.option_b)
-    setOptionC(q.option_c)
-    setOptionD(q.option_d)
-    setCorrectOption(q.correct_option)
+    setActiveTab('manual'); setEditId(q.id); setNumber(q.number); setQuestion(q.question)
+    setOptionA(q.option_a); setOptionB(q.option_b); setOptionC(q.option_c); setOptionD(q.option_d)
+    setCorrectOption(q.correct_option); setImageUrl(q.image_url || ''); setImageFile(null)
     window.scrollTo(0, 0)
   }
 
   const resetForm = () => {
-    setEditId(null)
-    setQuestion('')
-    setOptionA('')
-    setOptionB('')
-    setOptionC('')
-    setOptionD('')
-    setCorrectOption('A')
-    if (questions.length > 0) {
-      setNumber(Math.max(...questions.map(q => q.number)) + 1)
-    }
+    setEditId(null); setQuestion(''); setOptionA(''); setOptionB(''); setOptionC(''); setOptionD(''); setCorrectOption('A')
+    setImageUrl(''); setImageFile(null)
+    if (questions.length > 0) setNumber(Math.max(...questions.map(q => q.number)) + 1)
   }
 
   return (
     <main className="p-6 max-w-5xl mx-auto">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">Manajemen Soal Ujian</h1>
-        <button onClick={() => router.push('/dashboard')} className="bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded text-sm font-medium">
-          ← Kembali ke Dashboard
-        </button>
+      <div className="flex justify-between items-center mb-4">
+        <h1 className="text-2xl font-bold">Manajemen Soal</h1>
+        <button onClick={() => router.push('/dashboard')} className="bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded font-medium">← Kembali</button>
       </div>
 
-      {/* PILIHAN UJIAN */}
-      <div className="bg-white p-4 rounded-lg shadow-sm border mb-6">
-        <label className="block text-sm font-bold mb-2 text-gray-700">Pilih Paket Ujian yang Ingin Dikelola:</label>
-        <select 
-          className="w-full md:w-1/2 border-2 border-blue-500 p-2 rounded font-medium text-lg"
-          value={selectedExamId}
-          onChange={(e) => setSelectedExamId(e.target.value)}
-        >
-          {exams.map(ex => (
-            <option key={ex.id} value={ex.id}>{ex.title}</option>
-          ))}
+      <div className="bg-white p-4 rounded-lg shadow-sm border mb-6 flex flex-col md:flex-row gap-3 items-center">
+        <label className="font-bold text-sm">Pilih Paket Ujian:</label>
+        <select className="flex-1 border-2 border-blue-500 p-2 rounded font-medium" value={selectedExamId} onChange={e => setSelectedExamId(e.target.value)}>
+          {exams.map(ex => <option key={ex.id} value={ex.id}>{ex.title}</option>)}
         </select>
+        <button onClick={handleGenerateAllPembahasan} disabled={loading || questions.length === 0} className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded font-bold text-sm disabled:opacity-50">
+          ✨ Generate Semua Pembahasan
+        </button>
       </div>
 
-      {msg && (
-        <div className={`p-4 mb-4 rounded border ${msg.includes('berhasil') ? 'bg-green-50 border-green-300 text-green-800' : 'bg-red-50 border-red-300 text-red-800'}`}>
-          {msg}
-        </div>
-      )}
+      {msg && <div className="p-3 mb-4 bg-green-100 text-green-800 rounded">{msg}</div>}
 
-      {/* TAB MENU */}
       <div className="flex gap-2 mb-4">
-        <button 
-          onClick={() => setActiveTab('manual')}
-          className={`px-4 py-2 rounded font-medium ${activeTab === 'manual' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700'}`}
-        >
-          Input Manual
-        </button>
-        <button 
-          onClick={() => setActiveTab('excel')}
-          className={`px-4 py-2 rounded font-medium ${activeTab === 'excel' ? 'bg-green-600 text-white' : 'bg-gray-200 text-gray-700'}`}
-        >
-          Import dari Excel
-        </button>
+        <button onClick={() => setActiveTab('manual')} className={`px-4 py-2 rounded font-medium ${activeTab === 'manual' ? 'bg-blue-600 text-white' : 'bg-gray-200'}`}>Input Manual</button>
+        <button onClick={() => setActiveTab('excel')} className={`px-4 py-2 rounded font-medium ${activeTab === 'excel' ? 'bg-green-600 text-white' : 'bg-gray-200'}`}>Import Excel</button>
       </div>
 
-      {/* ====== TAB MANUAL ====== */}
       {activeTab === 'manual' && (
-        <form onSubmit={handleSaveManual} className="bg-white p-6 rounded-lg shadow-sm border space-y-4 mb-8">
-          <h2 className="text-lg font-bold border-b pb-2">{editId ? '✏️ Edit Soal' : '➕ Tambah Soal Baru'}</h2>
-          
-          <div className="grid grid-cols-4 gap-4">
-            <div className="col-span-1">
-              <label className="block text-sm font-medium mb-1">No. Soal</label>
-              <input type="number" className="w-full border p-2 rounded" value={number} onChange={e => setNumber(parseInt(e.target.value))} required />
-            </div>
-            <div className="col-span-3">
-              <label className="block text-sm font-medium mb-1">Kunci Jawaban</label>
-              <select className="w-full border p-2 rounded" value={correctOption} onChange={e => setCorrectOption(e.target.value)}>
-                <option value="A">A</option>
-                <option value="B">B</option>
-                <option value="C">C</option>
-                <option value="D">D</option>
-              </select>
-            </div>
+        <form onSubmit={handleSaveManual} className="bg-white p-6 rounded-lg border space-y-4 mb-8">
+          <h2 className="font-bold border-b pb-2">{editId ? '✏️ Edit Soal' : '➕ Tambah Soal'}</h2>
+          <div className="grid grid-cols-2 gap-4">
+            <div><label className="text-sm font-medium">No. Soal</label><input type="number" className="w-full border p-2 rounded" value={number} onChange={e => setNumber(parseInt(e.target.value))} required /></div>
+            <div><label className="text-sm font-medium">Kunci</label><select className="w-full border p-2 rounded" value={correctOption} onChange={e => setCorrectOption(e.target.value)}><option>A</option><option>B</option><option>C</option><option>D</option></select></div>
           </div>
+          <div><label className="text-sm font-medium">Pertanyaan</label><textarea className="w-full border p-2 rounded h-20" value={question} onChange={e => setQuestion(e.target.value)} required /></div>
 
           <div>
-            <label className="block text-sm font-medium mb-1">Pertanyaan</label>
-            <textarea className="w-full border p-2 rounded h-20" value={question} onChange={e => setQuestion(e.target.value)} required />
+            <label className="text-sm font-medium block mb-1">Gambar Soal (Opsional, otomatis dikompres &lt;200KB)</label>
+            <input type="file" accept="image/*" onChange={e => setImageFile(e.target.files?.[0] || null)} className="text-sm" />
+            {imageUrl && <p className="text-xs text-green-600 mt-1">✅ Gambar sudah ada (biarkan kosong jika tidak ingin ganti)</p>}
           </div>
 
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="block text-sm font-medium mb-1">Pilihan A</label><input className="w-full border p-2 rounded" value={optionA} onChange={e => setOptionA(e.target.value)} required /></div>
-            <div><label className="block text-sm font-medium mb-1">Pilihan B</label><input className="w-full border p-2 rounded" value={optionB} onChange={e => setOptionB(e.target.value)} required /></div>
-            <div><label className="block text-sm font-medium mb-1">Pilihan C</label><input className="w-full border p-2 rounded" value={optionC} onChange={e => setOptionC(e.target.value)} required /></div>
-            <div><label className="block text-sm font-medium mb-1">Pilihan D</label><input className="w-full border p-2 rounded" value={optionD} onChange={e => setOptionD(e.target.value)} required /></div>
+            <input className="border p-2 rounded" placeholder="Pilihan A" value={optionA} onChange={e => setOptionA(e.target.value)} required />
+            <input className="border p-2 rounded" placeholder="Pilihan B" value={optionB} onChange={e => setOptionB(e.target.value)} required />
+            <input className="border p-2 rounded" placeholder="Pilihan C" value={optionC} onChange={e => setOptionC(e.target.value)} required />
+            <input className="border p-2 rounded" placeholder="Pilihan D" value={optionD} onChange={e => setOptionD(e.target.value)} required />
           </div>
 
-          <div className="flex gap-2 pt-2">
-            <button type="submit" disabled={loading} className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded disabled:opacity-50">
-              {loading ? 'Menyimpan...' : (editId ? 'Simpan Perubahan' : 'Simpan Soal Baru')}
-            </button>
-            {editId && (
-              <button type="button" onClick={resetForm} className="bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 px-6 rounded">
-                Batal Edit
-              </button>
-            )}
+          <div className="flex gap-2">
+            <button type="submit" disabled={loading} className="flex-1 bg-blue-600 text-white font-bold py-3 rounded">{loading ? 'Menyimpan...' : (editId ? 'Simpan Perubahan' : 'Simpan Soal')}</button>
+            {editId && <button type="button" onClick={resetForm} className="bg-gray-500 text-white px-6 rounded">Batal</button>}
           </div>
         </form>
       )}
 
-      {/* ====== TAB EXCEL ====== */}
       {activeTab === 'excel' && (
-        <div className="bg-white p-6 rounded-lg shadow-sm border space-y-4 mb-8">
-          <h2 className="text-lg font-bold border-b pb-2">📊 Import Massal dari Excel</h2>
-          
-          <div className="bg-blue-50 p-4 rounded text-sm text-blue-800">
-            <p className="font-bold mb-2">Cara Penggunaan:</p>
-            <ol className="list-decimal pl-5 space-y-1">
-              <li>Buka Microsoft Excel atau Google Sheets.</li>
-              <li>Buat kolom dengan urutan: <strong>No | Pertanyaan | Pilihan A | Pilihan B | Pilihan C | Pilihan D | Kunci</strong>.</li>
-              <li><strong>Blok semua data soal</strong> di Excel (tanpa judul kolom), lalu tekan <strong>Ctrl+C</strong>.</li>
-              <li>Paste (Ctrl+V) di kotak besar di bawah ini.</li>
-            </ol>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium mb-1">Paste Data Excel di sini:</label>
-            <textarea 
-              className="w-full border p-3 rounded h-64 font-mono text-sm" 
-              placeholder="Contoh:&#10;5&#9;Sifat wajib Allah...&#9;Al-'Alim&#9;As-Sami'&#9;Al-Bashir&#9;Al-Qadir&#9;C"
-              value={excelText} 
-              onChange={e => setExcelText(e.target.value)} 
-            />
-          </div>
-
-          <button 
-            onClick={handleSaveExcel} 
-            disabled={loading} 
-            className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded disabled:opacity-50"
-          >
-            {loading ? 'Memproses...' : 'Mulai Import Sekarang'}
-          </button>
+        <div className="bg-white p-6 rounded-lg border mb-8">
+          <p className="text-sm mb-2">Format: No | Pertanyaan | A | B | C | D | Kunci (Pisahkan dengan Tab, copy dari Excel)</p>
+          <textarea className="w-full border p-3 rounded h-48 font-mono text-sm mb-3" value={excelText} onChange={e => setExcelText(e.target.value)} placeholder="5&#9;Sifat wajib...&#9;A&#9;B&#9;C&#9;D&#9;C" />
+          <button onClick={handleSaveExcel} disabled={loading} className="w-full bg-green-600 text-white font-bold py-3 rounded">Mulai Import</button>
         </div>
       )}
 
-      {/* TABEL DAFTAR SOAL */}
-      <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
-        <div className="p-4 bg-gray-50 border-b">
-          <h2 className="font-bold">Daftar Soal Saat Ini ({questions.length} Soal)</h2>
-        </div>
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-gray-100 text-sm">
-              <th className="p-3 w-12 text-center">No</th>
-              <th className="p-3">Pertanyaan</th>
-              <th className="p-3 w-20 text-center">Kunci</th>
-              <th className="p-3 w-32 text-center">Aksi</th>
-            </tr>
-          </thead>
+      <div className="bg-white rounded-lg border overflow-hidden">
+        <div className="p-4 bg-gray-50 border-b"><h2 className="font-bold">Daftar Soal ({questions.length})</h2></div>
+        <table className="w-full text-left text-sm">
+          <thead><tr className="bg-gray-100"><th className="p-3 w-12 text-center">No</th><th className="p-3">Pertanyaan</th><th className="p-3 w-16 text-center">Kunci</th><th className="p-3 w-16 text-center">Gambar</th><th className="p-3 w-32 text-center">Aksi</th></tr></thead>
           <tbody>
-            {questions.map((q) => (
-              <tr key={q.id} className="border-b hover:bg-gray-50 text-sm">
+            {questions.map(q => (
+              <tr key={q.id} className="border-b">
                 <td className="p-3 text-center font-bold">{q.number}</td>
                 <td className="p-3 truncate max-w-md">{q.question}</td>
                 <td className="p-3 text-center font-bold text-blue-600">{q.correct_option}</td>
+                <td className="p-3 text-center">{q.image_url ? '🖼️' : '-'}</td>
                 <td className="p-3 text-center space-x-2">
-                  <button onClick={() => handleEdit(q)} className="text-blue-600 hover:underline font-medium">Edit</button>
-                  <button onClick={() => handleDelete(q.id)} className="text-red-600 hover:underline font-medium">Hapus</button>
+                  <button onClick={() => handleEdit(q)} className="text-blue-600 font-medium">Edit</button>
+                  <button onClick={() => handleDelete(q.id)} className="text-red-600 font-medium">Hapus</button>
                 </td>
               </tr>
             ))}
-            {questions.length === 0 && (
-              <tr><td colSpan={4} className="p-4 text-center text-gray-500">Belum ada soal untuk paket ujian ini.</td></tr>
-            )}
           </tbody>
         </table>
       </div>

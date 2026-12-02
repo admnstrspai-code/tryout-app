@@ -319,7 +319,10 @@ export default function ExamPage() {
 
         {currentQ && (
           <div className="p-6 border rounded shadow-sm bg-white">
-            <p className="font-medium text-lg mb-4">{currentIdx + 1}. {currentQ.question}</p>
+                        <p className="font-medium text-lg mb-4">{currentIdx + 1}. {currentQ.question}</p>
+            {(currentQ as any).image_url && (
+              <img src={(currentQ as any).image_url} alt="Gambar Soal" className="max-w-full h-auto max-h-[350px] object-contain rounded-lg mb-4 mx-auto" />
+            )}
             <div className="space-y-3">
               {shuffledOptions.map(opt => (
                 <label key={opt} className={`block p-3 border rounded cursor-pointer transition ${answers[currentQ.id] === opt ? 'bg-blue-50 border-blue-500' : 'hover:bg-gray-50'}`}>
