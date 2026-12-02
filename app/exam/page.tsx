@@ -320,6 +320,13 @@ export default function ExamPage() {
         {currentQ && (
           <div className="p-6 border rounded shadow-sm bg-white">
                         <p className="font-medium text-lg mb-4">{currentIdx + 1}. {currentQ.question}</p>
+                        {(currentQ as any).image_url && (
+  <img 
+    src={(currentQ as any).image_url} 
+    alt="Gambar Soal" 
+    className="max-w-full h-auto max-h-[350px] object-contain rounded-lg mb-4 mx-auto" 
+  />
+)}
             {(currentQ as any).image_url && (
               <img src={(currentQ as any).image_url} alt="Gambar Soal" className="max-w-full h-auto max-h-[350px] object-contain rounded-lg mb-4 mx-auto" />
             )}
