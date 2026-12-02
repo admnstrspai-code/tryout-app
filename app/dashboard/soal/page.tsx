@@ -75,7 +75,7 @@ export default function ManajemenSoal() {
 
   useEffect(() => { loadData() }, [loadData])
 
-  const handleSaveManual = async (e: any) => {
+    const handleSaveManual = async (e: any) => {
     e.preventDefault()
     if (!selectedExamId) return alert('Pilih ujian')
     setLoading(true); setMsg('')
@@ -88,11 +88,38 @@ export default function ManajemenSoal() {
       const compressed = await compressImage(imageFile)
       const fileName = `soal-${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`
       const { error: upError } = await supabase.storage.from('soal-images').upload(fileName, compressed)
-      if (upError) { setMsg('Gagal upload: ' + upError.message); setLoading(false); setUploading(false); return }
+      if (upError) { 
+        setMsg('Gagal upload gambar: ' + upError.message)
+        setLoading(false); setUploading(false); return 
+      }
       const { data: pubUrl } = supabase.storage.from('soal-images').getPublicUrl(fileName)
       finalImageUrl = pubUrl.publicUrl
       setUploading(false)
     }
+
+    const payload = {
+      exam_id: selectedExamId, number, question,
+      option_a: optionA, option_b: optionB, option_c: optionC, option_d: optionD,
+      correct_option: correctOption, image_url: finalImageUrl || null
+    }
+
+    let errorObj = null
+    if (editId) {
+      const { error } = await supabase.from('questions').update(payload).eq('id', editId)
+      errorObj = error
+    } else {
+      const { error } = await supabase.from('questions').insert(payload)
+      errorObj = error
+    }
+
+    if (errorObj) {
+      setMsg(`Gagal menyimpan: ${errorObj.message}`)
+    } else {
+      setMsg(editId ? 'Soal diperbarui!' : 'Soal disimpan!')
+      resetForm(); loadData()
+    }
+    setLoading(false)
+  }
 
     const payload = {
       exam_id: selectedExamId, number, question,
