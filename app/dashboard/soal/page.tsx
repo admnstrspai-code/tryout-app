@@ -1,5 +1,4 @@
 'use client'
-export const dynamic = 'force-dynamic'
 
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
@@ -58,7 +57,10 @@ export default function ManajemenSoal() {
   useEffect(() => {
     const fetchExams = async () => {
       const { data } = await supabase.from('exams').select('id, title').order('title')
-      if (data && data.length > 0) { setExams(data); setSelectedExamId(data[0].id) }
+      if (data && data.length > 0) { 
+        setExams(data)
+        setSelectedExamId(data[0].id) 
+      }
     }
     fetchExams()
   }, [])
@@ -68,17 +70,40 @@ export default function ManajemenSoal() {
     const { data: qs } = await supabase.from('questions').select('*').eq('exam_id', selectedExamId).order('number')
     if (qs) {
       setQuestions(qs)
-      if (qs.length > 0 && !editId) setNumber(Math.max(...qs.map(q => q.number)) + 1)
-      else if (qs.length === 0) setNumber(1)
+      if (qs.length > 0 && !editId) {
+        setNumber(Math.max(...qs.map(q => q.number)) + 1)
+      } else if (qs.length === 0) {
+        setNumber(1)
+      }
     }
   }, [selectedExamId, editId])
 
-  useEffect(() => { loadData() }, [loadData])
+  useEffect(() => { 
+    loadData() 
+  }, [loadData])
 
-    const handleSaveManual = async (e: any) => {
+  const resetForm = () => {
+    setEditId(null); 
+    setQuestion(''); 
+    setOptionA(''); 
+    setOptionB(''); 
+    setOptionC(''); 
+    setOptionD(''); 
+    setCorrectOption('A')
+    setImageUrl(''); 
+    setImageFile(null)
+    if (questions.length > 0) {
+      setNumber(Math.max(...questions.map(q => q.number)) + 1)
+    } else {
+      setNumber(1)
+    }
+  }
+
+  const handleSaveManual = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selectedExamId) return alert('Pilih ujian')
-    setLoading(true); setMsg('')
+    if (!selectedExamId) return alert('Pilih ujian terlebih dahulu')
+    setLoading(true)
+    setMsg('')
 
     let finalImageUrl = imageUrl
 
@@ -88,19 +113,29 @@ export default function ManajemenSoal() {
       const compressed = await compressImage(imageFile)
       const fileName = `soal-${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`
       const { error: upError } = await supabase.storage.from('soal-images').upload(fileName, compressed)
+      
       if (upError) { 
         setMsg('Gagal upload gambar: ' + upError.message)
-        setLoading(false); setUploading(false); return 
+        setLoading(false)
+        setUploading(false)
+        return 
       }
+      
       const { data: pubUrl } = supabase.storage.from('soal-images').getPublicUrl(fileName)
       finalImageUrl = pubUrl.publicUrl
       setUploading(false)
     }
 
     const payload = {
-      exam_id: selectedExamId, number, question,
-      option_a: optionA, option_b: optionB, option_c: optionC, option_d: optionD,
-      correct_option: correctOption, image_url: finalImageUrl || null
+      exam_id: selectedExamId, 
+      number, 
+      question,
+      option_a: optionA, 
+      option_b: optionB, 
+      option_c: optionC, 
+      option_d: optionD,
+      correct_option: correctOption, 
+      image_url: finalImageUrl || null
     }
 
     let errorObj = null
@@ -115,74 +150,88 @@ export default function ManajemenSoal() {
     if (errorObj) {
       setMsg(`Gagal menyimpan: ${errorObj.message}`)
     } else {
-      setMsg(editId ? 'Soal diperbarui!' : 'Soal disimpan!')
-      resetForm(); loadData()
+      setMsg(editId ? 'Soal berhasil diperbarui!' : 'Soal berhasil disimpan!')
+      resetForm()
+      loadData()
     }
     setLoading(false)
-  }
-
-    const payload = {
-      exam_id: selectedExamId, number, question,
-      option_a: optionA, option_b: optionB, option_c: optionC, option_d: optionD,
-      correct_option: correctOption, image_url: finalImageUrl || null
-    }
-
-    if (editId) await supabase.from('questions').update(payload).eq('id', editId)
-    else await supabase.from('questions').insert(payload)
-
-    setMsg(editId ? 'Soal diperbarui!' : 'Soal disimpan!')
-    resetForm(); loadData(); setLoading(false)
   }
 
   const handleSaveExcel = async () => {
     if (!selectedExamId || !excelText.trim()) return
     setLoading(true)
     const lines = excelText.trim().split('\n')
+    
+    // Memastikan tipe data valid untuk TypeScript
     const payloads = lines.map(line => {
       const cols = line.split('\t')
-      if (cols.length >= 7) return {
-        exam_id: selectedExamId, number: parseInt(cols[0].trim()),
-        question: cols[1].trim(), option_a: cols[2].trim(), option_b: cols[3].trim(),
-        option_c: cols[4].trim(), option_d: cols[5].trim(), correct_option: cols[6].trim().toUpperCase()
+      if (cols.length >= 7) {
+        return {
+          exam_id: selectedExamId, 
+          number: parseInt(cols[0].trim()),
+          question: cols[1].trim(), 
+          option_a: cols[2].trim(), 
+          option_b: cols[3].trim(),
+          option_c: cols[4].trim(), 
+          option_d: cols[5].trim(), 
+          correct_option: cols[6].trim().toUpperCase()
+        }
       }
-    }).filter(Boolean)
+      return null
+    }).filter((item): item is NonNullable<typeof item> => item !== null)
 
-    if (payloads.length === 0) { setMsg('Format salah'); setLoading(false); return }
+    if (payloads.length === 0) { 
+      setMsg('Format salah atau tidak ada data yang valid'); 
+      setLoading(false); 
+      return 
+    }
+    
     const { error } = await supabase.from('questions').insert(payloads)
     setMsg(error ? error.message : `Berhasil import ${payloads.length} soal!`)
-    setExcelText(''); loadData(); setLoading(false)
+    setExcelText('')
+    loadData()
+    setLoading(false)
   }
 
-  // GENERATE SEMUA PEMBAHASAN (AI Batch)
   const handleGenerateAllPembahasan = async () => {
     if (!confirm('Generate pembahasan AI untuk SEMUA soal di paket ini? Proses ini mungkin memakan waktu.')) return
-    setLoading(true); setMsg('Memproses AI... (jangan tutup halaman)')
+    setLoading(true)
+    setMsg('Memproses AI... (jangan tutup halaman)')
     
     for (const q of questions) {
       try {
-        await fetch('/api/ai/pembahasan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question_id: q.id }) })
-      } catch (e) { console.error(e) }
+        await fetch('/api/ai/pembahasan', { 
+          method: 'POST', 
+          headers: { 'Content-Type': 'application/json' }, 
+          body: JSON.stringify({ question_id: q.id }) 
+        })
+      } catch (e) { 
+        console.error(e) 
+      }
     }
     setMsg('Semua pembahasan berhasil di-generate!')
     setLoading(false)
   }
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Hapus soal?')) return
-    await supabase.from('questions').delete().eq('id', id); loadData()
+    if (!confirm('Hapus soal ini?')) return
+    await supabase.from('questions').delete().eq('id', id)
+    loadData()
   }
 
   const handleEdit = (q: Soal) => {
-    setActiveTab('manual'); setEditId(q.id); setNumber(q.number); setQuestion(q.question)
-    setOptionA(q.option_a); setOptionB(q.option_b); setOptionC(q.option_c); setOptionD(q.option_d)
-    setCorrectOption(q.correct_option); setImageUrl(q.image_url || ''); setImageFile(null)
+    setActiveTab('manual')
+    setEditId(q.id)
+    setNumber(q.number)
+    setQuestion(q.question)
+    setOptionA(q.option_a)
+    setOptionB(q.option_b)
+    setOptionC(q.option_c)
+    setOptionD(q.option_d)
+    setCorrectOption(q.correct_option)
+    setImageUrl(q.image_url || '')
+    setImageFile(null)
     window.scrollTo(0, 0)
-  }
-
-  const resetForm = () => {
-    setEditId(null); setQuestion(''); setOptionA(''); setOptionB(''); setOptionC(''); setOptionD(''); setCorrectOption('A')
-    setImageUrl(''); setImageFile(null)
-    if (questions.length > 0) setNumber(Math.max(...questions.map(q => q.number)) + 1)
   }
 
   return (
@@ -213,10 +262,22 @@ export default function ManajemenSoal() {
         <form onSubmit={handleSaveManual} className="bg-white p-6 rounded-lg border space-y-4 mb-8">
           <h2 className="font-bold border-b pb-2">{editId ? '✏️ Edit Soal' : '➕ Tambah Soal'}</h2>
           <div className="grid grid-cols-2 gap-4">
-            <div><label className="text-sm font-medium">No. Soal</label><input type="number" className="w-full border p-2 rounded" value={number} onChange={e => setNumber(parseInt(e.target.value))} required /></div>
-            <div><label className="text-sm font-medium">Kunci</label><select className="w-full border p-2 rounded" value={correctOption} onChange={e => setCorrectOption(e.target.value)}><option>A</option><option>B</option><option>C</option><option>D</option></select></div>
+            <div>
+              <label className="text-sm font-medium">No. Soal</label>
+              <input type="number" className="w-full border p-2 rounded" value={number} onChange={e => setNumber(parseInt(e.target.value))} required />
+            </div>
+            <div>
+              <label className="text-sm font-medium">Kunci</label>
+              <select className="w-full border p-2 rounded" value={correctOption} onChange={e => setCorrectOption(e.target.value)}>
+                <option>A</option><option>B</option><option>C</option><option>D</option>
+              </select>
+            </div>
           </div>
-          <div><label className="text-sm font-medium">Pertanyaan</label><textarea className="w-full border p-2 rounded h-20" value={question} onChange={e => setQuestion(e.target.value)} required /></div>
+          
+          <div>
+            <label className="text-sm font-medium">Pertanyaan</label>
+            <textarea className="w-full border p-2 rounded h-20" value={question} onChange={e => setQuestion(e.target.value)} required />
+          </div>
 
           <div>
             <label className="text-sm font-medium block mb-1">Gambar Soal (Opsional, otomatis dikompres &lt;200KB)</label>
@@ -232,7 +293,9 @@ export default function ManajemenSoal() {
           </div>
 
           <div className="flex gap-2">
-            <button type="submit" disabled={loading} className="flex-1 bg-blue-600 text-white font-bold py-3 rounded">{loading ? 'Menyimpan...' : (editId ? 'Simpan Perubahan' : 'Simpan Soal')}</button>
+            <button type="submit" disabled={loading || uploading} className="flex-1 bg-blue-600 text-white font-bold py-3 rounded disabled:opacity-50">
+              {loading || uploading ? 'Menyimpan...' : (editId ? 'Simpan Perubahan' : 'Simpan Soal')}
+            </button>
             {editId && <button type="button" onClick={resetForm} className="bg-gray-500 text-white px-6 rounded">Batal</button>}
           </div>
         </form>
@@ -242,14 +305,24 @@ export default function ManajemenSoal() {
         <div className="bg-white p-6 rounded-lg border mb-8">
           <p className="text-sm mb-2">Format: No | Pertanyaan | A | B | C | D | Kunci (Pisahkan dengan Tab, copy dari Excel)</p>
           <textarea className="w-full border p-3 rounded h-48 font-mono text-sm mb-3" value={excelText} onChange={e => setExcelText(e.target.value)} placeholder="5&#9;Sifat wajib...&#9;A&#9;B&#9;C&#9;D&#9;C" />
-          <button onClick={handleSaveExcel} disabled={loading} className="w-full bg-green-600 text-white font-bold py-3 rounded">Mulai Import</button>
+          <button onClick={handleSaveExcel} disabled={loading} className="w-full bg-green-600 text-white font-bold py-3 rounded disabled:opacity-50">
+            {loading ? 'Mengimport...' : 'Mulai Import'}
+          </button>
         </div>
       )}
 
       <div className="bg-white rounded-lg border overflow-hidden">
         <div className="p-4 bg-gray-50 border-b"><h2 className="font-bold">Daftar Soal ({questions.length})</h2></div>
         <table className="w-full text-left text-sm">
-          <thead><tr className="bg-gray-100"><th className="p-3 w-12 text-center">No</th><th className="p-3">Pertanyaan</th><th className="p-3 w-16 text-center">Kunci</th><th className="p-3 w-16 text-center">Gambar</th><th className="p-3 w-32 text-center">Aksi</th></tr></thead>
+          <thead>
+            <tr className="bg-gray-100">
+              <th className="p-3 w-12 text-center">No</th>
+              <th className="p-3">Pertanyaan</th>
+              <th className="p-3 w-16 text-center">Kunci</th>
+              <th className="p-3 w-16 text-center">Gambar</th>
+              <th className="p-3 w-32 text-center">Aksi</th>
+            </tr>
+          </thead>
           <tbody>
             {questions.map(q => (
               <tr key={q.id} className="border-b">
@@ -258,8 +331,8 @@ export default function ManajemenSoal() {
                 <td className="p-3 text-center font-bold text-blue-600">{q.correct_option}</td>
                 <td className="p-3 text-center">{q.image_url ? '🖼️' : '-'}</td>
                 <td className="p-3 text-center space-x-2">
-                  <button onClick={() => handleEdit(q)} className="text-blue-600 font-medium">Edit</button>
-                  <button onClick={() => handleDelete(q.id)} className="text-red-600 font-medium">Hapus</button>
+                  <button onClick={() => handleEdit(q)} className="text-blue-600 font-medium hover:underline">Edit</button>
+                  <button onClick={() => handleDelete(q.id)} className="text-red-600 font-medium hover:underline">Hapus</button>
                 </td>
               </tr>
             ))}
