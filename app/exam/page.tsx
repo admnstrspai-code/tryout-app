@@ -5,7 +5,17 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 
-type Q = { id: string; number: number; question: string; option_a: string; option_b: string; option_c: string; option_d: string }
+// Perbaikan: Menambahkan image_url pada type Q agar tidak perlu casting (as any)
+type Q = { 
+  id: string; 
+  number: number; 
+  question: string; 
+  option_a: string; 
+  option_b: string; 
+  option_c: string; 
+  option_d: string;
+  image_url?: string | null;
+}
 type S = { id: string; status: 'active'|'locked'|'finished'; exam_id: string; started_at: string; score: number | null }
 
 const LOCK_AFTER_MS = 30_000
@@ -319,22 +329,22 @@ export default function ExamPage() {
 
         {currentQ && (
           <div className="p-6 border rounded shadow-sm bg-white">
-                        <p className="font-medium text-lg mb-4">{currentIdx + 1}. {currentQ.question}</p>
-                        {(currentQ as any).image_url && (
-  <img 
-    src={(currentQ as any).image_url} 
-    alt="Gambar Soal" 
-    className="max-w-full h-auto max-h-[350px] object-contain rounded-lg mb-4 mx-auto" 
-  />
-)}
-            {(currentQ as any).image_url && (
-              <img src={(currentQ as any).image_url} alt="Gambar Soal" className="max-w-full h-auto max-h-[350px] object-contain rounded-lg mb-4 mx-auto" />
+            <p className="font-medium text-lg mb-4">{currentIdx + 1}. {currentQ.question}</p>
+            
+            {/* GAMBAR SOAL (Hanya di-render 1 kali) */}
+            {currentQ.image_url && (
+              <img 
+                src={currentQ.image_url} 
+                alt="Gambar Soal" 
+                className="max-w-full h-auto max-h-[350px] object-contain rounded-lg mb-4 mx-auto" 
+              />
             )}
+
             <div className="space-y-3">
               {shuffledOptions.map(opt => (
                 <label key={opt} className={`block p-3 border rounded cursor-pointer transition ${answers[currentQ.id] === opt ? 'bg-blue-50 border-blue-500' : 'hover:bg-gray-50'}`}>
                   <input type="radio" name={currentQ.id} checked={answers[currentQ.id]===opt} onChange={()=>saveAnswer(currentQ.id, opt)} className="mr-3"/>
-                  <span>{(currentQ as any)['option_'+opt.toLowerCase()]}</span>
+                  <span>{currentQ['option_'+opt.toLowerCase() as 'option_a'|'option_b'|'option_c'|'option_d']}</span>
                 </label>
               ))}
             </div>
