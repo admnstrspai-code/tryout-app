@@ -324,7 +324,7 @@ export default function ExamPage() {
               {shuffledOptions.map(opt => (
                 <label key={opt} className={`block p-3 border rounded cursor-pointer transition ${answers[currentQ.id] === opt ? 'bg-blue-50 border-blue-500' : 'hover:bg-gray-50'}`}>
                   <input type="radio" name={currentQ.id} checked={answers[currentQ.id]===opt} onChange={()=>saveAnswer(currentQ.id, opt)} className="mr-3"/>
-                  <span>{opt}. {(currentQ as any)['option_'+opt.toLowerCase()]}</span>
+                  <span>{(currentQ as any)['option_'+opt.toLowerCase()]}</span>
                 </label>
               ))}
             </div>
