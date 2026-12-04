@@ -275,7 +275,7 @@ export default function ExamPage() {
     </main>
   )
 
-  // ===== RENDER HALAMAN SELESAI =====
+  // ===== RENDER HALAMAN SELESAI (DENGAN TOMBOL LOGOUT) =====
   if (session.status === 'finished') return (
     <main className="min-h-screen flex items-center justify-center bg-green-50 select-none">
       <div className="text-center p-8 bg-white rounded shadow max-w-md w-full border-4 border-green-500">
@@ -289,7 +289,15 @@ export default function ExamPage() {
           <p className="text-sm text-green-800 mb-2">Nilai Anda:</p>
           <p className="text-6xl font-bold text-green-700">{session.score !== null ? session.score : '...'}</p>
         </div>
-        <button onClick={() => router.push('/')} className="bg-blue-600 text-white px-6 py-3 rounded font-bold w-full">Kembali ke Login</button>
+        <button 
+          onClick={async () => {
+            await supabase.auth.signOut(); // Fungsi logout sungguhan untuk menghapus sesi token
+            router.push('/'); // Arahkan ke halaman login
+          }} 
+          className="bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded font-bold w-full transition"
+        >
+          Logout & Kembali ke Login
+        </button>
       </div>
     </main>
   )
