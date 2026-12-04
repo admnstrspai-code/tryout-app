@@ -131,6 +131,12 @@ export default function AnalisisPembahasan() {
   }
 
   const handleDownload = async () => {
+    // PENGAMAN: Hanya role 'pengawas' yang bisa download
+    if (role !== 'pengawas') {
+      alert('⚠️ Hanya akun Pengawas (@pengawas.com) yang diizinkan untuk mendownload pembahasan.')
+      return
+    }
+
     if (selectedQuestions.length === 0) return
     setIsDownloading(true)
     
@@ -313,11 +319,19 @@ export default function AnalisisPembahasan() {
                           <span className="text-3xl font-bold text-purple-700">{selectedQuestions.length} Soal</span>
                         </div>
 
-                        <div className="flex gap-3 justify-center">
-                          <button onClick={() => setStep(1)} className="bg-gray-200 hover:bg-gray-300 px-6 py-3 rounded-lg font-bold text-gray-700 transition">Kembali</button>
-                          <button onClick={handleDownload} disabled={selectedQuestions.length === 0 || isDownloading} className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition">
-                            {isDownloading ? 'Memproses...' : '⬇️ Download Pembahasan Terpilih'}
-                          </button>
+                        <div className="flex flex-col md:flex-row gap-3 justify-center items-center">
+                          <button onClick={() => setStep(1)} className="bg-gray-200 hover:bg-gray-300 px-6 py-3 rounded-lg font-bold text-gray-700 transition w-full md:w-auto">Kembali</button>
+                          
+                          {/* PENGAMAN UI: Tombol Download Hanya Muncul untuk Pengawas */}
+                          {role === 'pengawas' ? (
+                            <button onClick={handleDownload} disabled={selectedQuestions.length === 0 || isDownloading} className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition w-full md:w-auto">
+                              {isDownloading ? 'Memproses...' : '⬇️ Download Pembahasan Terpilih'}
+                            </button>
+                          ) : (
+                            <div className="bg-red-50 border border-red-200 text-red-600 px-6 py-3 rounded-lg font-bold flex items-center gap-2 w-full md:w-auto justify-center">
+                              ⚠️ Hanya Akun Pengawas yang dapat mendownload
+                            </div>
+                          )}
                         </div>
                       </div>
                     )}
