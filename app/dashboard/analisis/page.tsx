@@ -37,16 +37,16 @@ export default function AnalisisPembahasan() {
   const [data, setData] = useState<Analisis[]>([])
   const [loading, setLoading] = useState(true)
   const [role, setRole] = useState('')
+  const [schoolName, setSchoolName] = useState('')
   const [isGenerating, setIsGenerating] = useState<string | null>(null)
 
-  // State Premium & Request
+  // State Premium
   const [isPremiumLocked, setIsPremiumLocked] = useState(true)
   const [exams, setExams] = useState<Exam[]>([])
   const [selectedExam, setSelectedExam] = useState<string>('')
   const [step, setStep] = useState(1)
   const [selectedQuestions, setSelectedQuestions] = useState<number[]>([])
-  const [approvedQuestions, setApprovedQuestions] = useState<number[]>([])
-  const [isRequesting, setIsRequesting] = useState(false)
+  const [isDownloading, setIsDownloading] = useState(false)
   
   // State Data Soal Asli
   const [realQuestions, setRealQuestions] = useState<RealQuestion[]>([])
@@ -69,6 +69,7 @@ export default function AnalisisPembahasan() {
       const { data: prof } = await supabase.from('profiles').select('sekolah, role').eq('id', user.id).single()
       if (!prof) return
       setRole(prof.role)
+      setSchoolName(prof.sekolah || '')
 
       let query;
       if (prof.role === 'pengawas' || prof.role === 'guru') {
@@ -84,13 +85,10 @@ export default function AnalisisPembahasan() {
     initData()
   }, [])
 
-  // Fetch Soal Asli & Data Request ketika Paket TO berubah
   useEffect(() => {
-    const fetchRealQuestionsAndRequests = async () => {
+    const fetchRealQuestions = async () => {
       if (!selectedExam) return
       setLoadingQuestions(true)
-      
-      const { data: { user } } = await supabase.auth.getUser()
       
       const { data: qData } = await supabase.from('questions').select('*').eq('exam_id', selectedExam).order('number')
       const { data: pData } = await supabase.from('pembahasan').select('question_id, text')
@@ -102,25 +100,11 @@ export default function AnalisisPembahasan() {
         })
         setRealQuestions(mapped)
       }
-
-      if (user) {
-        const { data: reqData } = await supabase
-          .from('premium_requests')
-          .select('question_numbers, status')
-          .eq('user_id', user.id)
-          .eq('exam_id', selectedExam)
-          .eq('status', 'approved')
-
-        if (reqData) {
-          const allApproved = reqData.flatMap(r => r.question_numbers)
-          setApprovedQuestions(allApproved)
-        }
-      }
       
       setLoadingQuestions(false)
       setSelectedQuestions([])
     }
-    fetchRealQuestionsAndRequests()
+    fetchRealQuestions()
   }, [selectedExam])
 
   const handleGenerateAI = async (q: RealQuestion) => {
@@ -146,27 +130,33 @@ export default function AnalisisPembahasan() {
     }
   }
 
-  const handleAjukanPermintaan = async () => {
+  const handleDownload = async () => {
     if (selectedQuestions.length === 0) return
-    setIsRequesting(true)
+    setIsDownloading(true)
     
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
 
-    const { error } = await supabase.from('premium_requests').insert({
+    // Rekam log download ke database
+    const { error } = await supabase.from('download_logs').insert({
       user_id: user.id,
+      sekolah: schoolName,
       exam_id: selectedExam,
-      question_numbers: selectedQuestions,
-      status: 'pending'
+      total_soal: selectedQuestions.length
     })
 
     if (error) {
-      alert('Gagal mengajukan permintaan: ' + error.message)
-    } else {
-      alert('Permintaan akses berhasil dikirim ke Admin. Silakan tunggu persetujuan.')
-      setStep(3)
+      alert('Gagal mencatat log download: ' + error.message)
+      setIsDownloading(false)
+      return
     }
-    setIsRequesting(false)
+
+    // Lanjut ke step 3 (Tampilan untuk Print/Simpan PDF)
+    setStep(3)
+    setIsDownloading(false)
+    
+    // Trigger print dialog setelah render selesai
+    setTimeout(() => { window.print() }, 500)
   }
 
   const previewQuestions = useMemo(() => realQuestions.slice(0, 5), [realQuestions])
@@ -181,11 +171,12 @@ export default function AnalisisPembahasan() {
   }
 
   return (
-    <main className="flex flex-col md:flex-row min-h-screen bg-gray-50">
-      <aside className="w-full md:w-64 bg-white border-r shadow-sm p-4 flex flex-col gap-2 md:sticky md:top-0 md:h-screen z-10">
+    <main className="flex flex-col md:flex-row min-h-screen bg-gray-50 print:bg-white">
+      {/* SIDEBAR KIRI (Disembunyikan saat print) */}
+      <aside className="w-full md:w-64 bg-white border-r shadow-sm p-4 flex flex-col gap-2 md:sticky md:top-0 md:h-screen z-10 print:hidden">
         <h2 className="font-bold text-xl mb-4 text-gray-800 border-b pb-2">Menu Analisis</h2>
         <button onClick={() => setActiveTab('analisis')} className={`text-left px-4 py-3 rounded-lg font-bold transition ${activeTab === 'analisis' ? 'bg-blue-600 text-white shadow-md' : 'hover:bg-gray-100 text-gray-700'}`}>📊 Analisis Soal</button>
-        <button onClick={() => setActiveTab('premium')} className={`text-left px-4 py-3 rounded-lg font-bold transition ${activeTab === 'premium' ? 'bg-purple-600 text-white shadow-md' : 'hover:bg-gray-100 text-gray-700'}`}>✨ Pembahasan Premium</button>
+        <button onClick={() => setActiveTab('premium')} className={`text-left px-4 py-3 rounded-lg font-bold transition ${activeTab === 'premium' ? 'bg-purple-600 text-white shadow-md' : 'hover:bg-gray-100 text-gray-700'}`}>✨ Pembahasan Soal</button>
         <div className="mt-auto pt-6 border-t mt-4">
           <button onClick={() => router.push('/dashboard')} className="w-full bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded font-bold text-gray-700 transition">← Kembali</button>
         </div>
@@ -193,7 +184,7 @@ export default function AnalisisPembahasan() {
 
       <section className="flex-1 p-4 md:p-8">
         {activeTab === 'analisis' && (
-          <div className="animate-fade-in">
+          <div className="animate-fade-in print:hidden">
             <h1 className="text-2xl font-bold mb-2">Analisis Butir Soal</h1>
             <p className="text-gray-500 mb-6">Evaluasi tingkat kesulitan soal berdasarkan jawaban siswa {role === 'pengawas' || role === 'guru' ? 'di sekolah Anda' : 'seluruh sekolah'}.</p>
             
@@ -236,18 +227,27 @@ export default function AnalisisPembahasan() {
 
         {activeTab === 'premium' && (
           <div className="animate-fade-in max-w-4xl">
-            <h1 className="text-2xl font-bold mb-2 text-purple-800">Akses Pembahasan Soal</h1>
-            <p className="text-gray-600 mb-6">Ajukan permintaan akses pembahasan kepada Admin. Akses bersifat sukarela.</p>
+            {/* HEADER PRINT */}
+            <div className="hidden print:block mb-8 text-center">
+              <h1 className="text-2xl font-bold">PEMBAHASAN SOAL TRY OUT PAI</h1>
+              <p className="text-lg">Sekolah: {schoolName}</p>
+              <hr className="my-4 border-black" />
+            </div>
+
+            <div className="print:hidden">
+              <h1 className="text-2xl font-bold mb-2 text-purple-800">Pembahasan Soal</h1>
+              <p className="text-gray-600 mb-6">Silakan pilih dan unduh pembahasan soal untuk keperluan evaluasi pembelajaran.</p>
+            </div>
             
             {isPremiumLocked ? (
-              <div className="bg-gray-100 border-2 border-dashed border-gray-400 p-12 rounded-xl text-center mt-8">
+              <div className="bg-gray-100 border-2 border-dashed border-gray-400 p-12 rounded-xl text-center mt-8 print:hidden">
                 <div className="text-6xl mb-4">🚧</div>
                 <h2 className="text-2xl font-bold text-gray-700 mb-2">Dalam Pengembangan</h2>
-                <p className="text-gray-500">Fitur Pembahasan Premium sedang disiapkan.</p>
+                <p className="text-gray-500">Fitur Pembahasan sedang disiapkan.</p>
               </div>
             ) : (
               <>
-                <div className="bg-purple-50 p-5 rounded-xl border border-purple-200 mb-8 shadow-sm flex flex-col md:flex-row items-center justify-between">
+                <div className="bg-purple-50 p-5 rounded-xl border border-purple-200 mb-8 shadow-sm flex flex-col md:flex-row items-center justify-between print:hidden">
                   <div>
                     <h3 className="font-bold text-purple-900 mb-1">Pilih Paket Try Out</h3>
                     <p className="text-sm text-purple-700">Pastikan Anda memilih paket yang benar.</p>
@@ -257,14 +257,14 @@ export default function AnalisisPembahasan() {
                   </select>
                 </div>
 
-                {loadingQuestions ? <p className="text-center text-gray-500 py-10">Memuat data soal...</p> : realQuestions.length === 0 ? <p className="text-center text-gray-500 py-10">Belum ada soal di paket ini.</p> : (
+                {loadingQuestions ? <p className="text-center text-gray-500 py-10 print:hidden">Memuat data soal...</p> : realQuestions.length === 0 ? <p className="text-center text-gray-500 py-10 print:hidden">Belum ada soal di paket ini.</p> : (
                   <>
-                    {/* STEP 1: PREVIEW 5 SOAL ASLI */}
+                    {/* STEP 1: PREVIEW 5 SOAL ASLI (Pratinjau) */}
                     {step === 1 && (
-                      <div className="space-y-4">
+                      <div className="space-y-4 print:hidden">
                         <div className="bg-yellow-50 border-l-4 border-yellow-500 p-4 mb-6 rounded">
                           <p className="font-bold text-yellow-800">Pratinjau 5 Soal Pertama</p>
-                          <p className="text-sm text-yellow-700">Untuk melihat pembahasan soal lainnya, Anda harus mengajukan permintaan ke Admin.</p>
+                          <p className="text-sm text-yellow-700">Untuk mendownload pembahasan soal nomor 6 dan seterusnya, silakan klik tombol di bawah.</p>
                         </div>
                         
                         {previewQuestions.map((q) => (
@@ -293,23 +293,19 @@ export default function AnalisisPembahasan() {
                       </div>
                     )}
 
-                    {/* STEP 2: PILIH SOAL PREMIUM */}
+                    {/* STEP 2: PILIH SOAL UNTUK DIDOWNLOAD */}
                     {step === 2 && (
-                      <div className="bg-white p-8 rounded-xl shadow-md border text-center">
-                        <h2 className="text-2xl font-bold mb-2">Pilih Soal yang Ingin Diakses</h2>
-                        <p className="text-gray-600 mb-6">Pilih soal yang ingin Anda ajukan ke Admin.</p>
+                      <div className="bg-white p-8 rounded-xl shadow-md border text-center print:hidden">
+                        <h2 className="text-2xl font-bold mb-2">Pilih Soal yang Ingin Didownload</h2>
+                        <p className="text-gray-600 mb-6">Pilih soal (nomor 6 dan seterusnya) untuk didownload pembahasannya.</p>
                         
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-                          {premiumQuestions.map((q) => {
-                            const isApproved = approvedQuestions.includes(q.number)
-                            return (
-                              <label key={q.id} className={`border-2 p-4 rounded-xl cursor-pointer flex flex-col items-center transition ${isApproved ? 'border-green-500 bg-green-50' : selectedQuestions.includes(q.number) ? 'border-purple-500 bg-purple-50' : 'border-gray-200 hover:border-purple-300'}`}>
-                                <input type="checkbox" className="w-5 h-5 mb-2 accent-purple-600" checked={selectedQuestions.includes(q.number) || isApproved} disabled={isApproved} onChange={() => handleCheckboxChange(q.number)} />
-                                <span className="font-bold text-gray-700">Soal {q.number}</span>
-                                {isApproved && <span className="text-xs text-green-600 font-bold mt-1">✓ Disetujui</span>}
-                              </label>
-                            )
-                          })}
+                          {premiumQuestions.map((q) => (
+                            <label key={q.id} className={`border-2 p-4 rounded-xl cursor-pointer flex flex-col items-center transition ${selectedQuestions.includes(q.number) ? 'border-purple-500 bg-purple-50' : 'border-gray-200 hover:border-purple-300'}`}>
+                              <input type="checkbox" className="w-5 h-5 mb-2 accent-purple-600" checked={selectedQuestions.includes(q.number)} onChange={() => handleCheckboxChange(q.number)} />
+                              <span className="font-bold text-gray-700">Soal {q.number}</span>
+                            </label>
+                          ))}
                         </div>
 
                         <div className="bg-gray-50 p-6 rounded-xl border mb-8 flex flex-col md:flex-row justify-between items-center">
@@ -319,48 +315,36 @@ export default function AnalisisPembahasan() {
 
                         <div className="flex gap-3 justify-center">
                           <button onClick={() => setStep(1)} className="bg-gray-200 hover:bg-gray-300 px-6 py-3 rounded-lg font-bold text-gray-700 transition">Kembali</button>
-                          <button onClick={handleAjukanPermintaan} disabled={selectedQuestions.length === 0 || isRequesting} className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition">
-                            {isRequesting ? 'Mengirim...' : 'Ajukan Permintaan Akses'}
+                          <button onClick={handleDownload} disabled={selectedQuestions.length === 0 || isDownloading} className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition">
+                            {isDownloading ? 'Memproses...' : '⬇️ Download Pembahasan Terpilih'}
                           </button>
                         </div>
                       </div>
                     )}
 
-                    {/* STEP 3: HASIL PEMBAHASAN / STATUS */}
+                    {/* STEP 3: HASIL DOWNLOAD (UNTUK PRINT/SIMPAN PDF) */}
                     {step === 3 && (
                       <div className="animate-fade-in">
-                        <div className="bg-blue-50 p-6 rounded-xl shadow-md border-2 border-blue-500 text-center mb-8">
-                          <div className="text-4xl mb-2">⏳</div>
-                          <h2 className="text-2xl font-bold text-blue-700 mb-2">Status Permintaan</h2>
-                          <p className="text-gray-600">Permintaan Anda sedang diproses oleh Admin. Halaman ini akan otomatis menampilkan pembahasan jika sudah disetujui.</p>
-                          <button onClick={() => { setSelectedExam(selectedExam); setStep(2); }} className="mt-4 bg-blue-600 text-white px-6 py-2 rounded font-bold">Refresh Status</button>
+                        <div className="bg-green-50 p-6 rounded-xl shadow-md border-2 border-green-500 text-center mb-8 print:hidden">
+                          <div className="text-4xl mb-2">✅</div>
+                          <h2 className="text-2xl font-bold text-green-700 mb-2">Berhasil!</h2>
+                          <p className="text-gray-600">Pembahasan siap. Jendela print akan terbuka otomatis. Pilih "Save as PDF" untuk menyimpannya.</p>
+                          <button onClick={() => window.print()} className="mt-4 bg-green-600 text-white px-6 py-2 rounded font-bold">Buka Print Lagi</button>
+                          <button onClick={() => { setStep(1); setSelectedQuestions([]); }} className="mt-4 ml-2 bg-gray-500 text-white px-6 py-2 rounded font-bold print:hidden">Kembali ke Pratinjau</button>
                         </div>
 
                         <div className="space-y-4">
-                          {premiumQuestions.filter(q => selectedQuestions.includes(q.number) || approvedQuestions.includes(q.number)).map(q => {
-                            const isApproved = approvedQuestions.includes(q.number)
-                            return (
-                              <div key={q.id} className={`p-6 rounded-xl shadow-sm border ${isApproved ? 'border-green-300 bg-white' : 'border-gray-300 bg-gray-50 opacity-70'}`}>
-                                <p className="font-bold text-lg text-gray-800 mb-3">{q.number}. {q.question}</p>
-                                
-                                {q.image_url && <img src={q.image_url} alt={`Gambar ${q.number}`} className="max-w-full h-auto max-h-[300px] object-contain rounded-lg mb-4 mx-auto border" />}
-
-                                {isApproved ? (
-                                  <>
-                                    <div className="mb-4"><p className="text-sm text-green-700 font-bold mb-1">✅ Kunci Jawaban: {q.correct_option}</p></div>
-                                    <div className="text-sm text-gray-700 bg-purple-50 p-4 rounded-lg leading-relaxed border border-purple-100">
-                                      <strong className="text-purple-800 block mb-1">Pembahasan:</strong> 
-                                      {q.pembahasan_text || "Pembahasan belum tersedia."}
-                                    </div>
-                                  </>
-                                ) : (
-                                  <div className="text-center py-4 bg-gray-200 rounded text-gray-500 font-bold">
-                                    🔒 Menunggu Persetujuan Admin
-                                  </div>
-                                )}
+                          {premiumQuestions.filter(q => selectedQuestions.includes(q.number)).map(q => (
+                            <div key={q.id} className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 print:border-b print:shadow-none print:rounded-none">
+                              <p className="font-bold text-lg text-gray-800 mb-3">{q.number}. {q.question}</p>
+                              {q.image_url && <img src={q.image_url} alt={`Gambar ${q.number}`} className="max-w-full h-auto max-h-[300px] object-contain rounded-lg mb-4 mx-auto border" />}
+                              <div className="mb-4"><p className="text-sm text-green-700 font-bold mb-1">✅ Kunci Jawaban: {q.correct_option}</p></div>
+                              <div className="text-sm text-gray-700 bg-purple-50 p-4 rounded-lg leading-relaxed border border-purple-100 print:bg-white print:border-none print:p-0">
+                                <strong className="text-purple-800 block mb-1">Pembahasan:</strong> 
+                                {q.pembahasan_text || "Pembahasan belum tersedia."}
                               </div>
-                            )
-                          })}
+                            </div>
+                          ))}
                         </div>
                       </div>
                     )}
