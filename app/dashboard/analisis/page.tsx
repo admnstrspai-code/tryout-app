@@ -66,14 +66,12 @@ export default function AnalisisPembahasan() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
-      // PERBAIKAN: 'school' diganti 'sekolah'
       const { data: prof } = await supabase.from('profiles').select('sekolah, role').eq('id', user.id).single()
       if (!prof) return
       setRole(prof.role)
 
       let query;
       if (prof.role === 'pengawas' || prof.role === 'guru') {
-        // PERBAIKAN: 'school' diganti 'sekolah'
         query = supabase.from('analisis_per_sekolah').select('*').eq('sekolah', prof.sekolah).order('nomor_soal')
       } else {
         query = supabase.from('analisis_butir_soal').select('*').order('nomor_soal')
@@ -125,7 +123,6 @@ export default function AnalisisPembahasan() {
     fetchRealQuestionsAndRequests()
   }, [selectedExam])
 
-  // PERBAIKAN: Memanggil API AI Gemini yang sesungguhnya
   const handleGenerateAI = async (q: RealQuestion) => {
     if (!confirm('Generate pembahasan menggunakan AI untuk soal ini?')) return
     setIsGenerating(q.id)
@@ -166,7 +163,7 @@ export default function AnalisisPembahasan() {
     if (error) {
       alert('Gagal mengajukan permintaan: ' + error.message)
     } else {
-      alert('Permintaan berhasil dikirim ke Admin. Silakan tunggu persetujuan.')
+      alert('Permintaan akses berhasil dikirim ke Admin. Silakan tunggu persetujuan.')
       setStep(3)
     }
     setIsRequesting(false)
@@ -239,8 +236,8 @@ export default function AnalisisPembahasan() {
 
         {activeTab === 'premium' && (
           <div className="animate-fade-in max-w-4xl">
-            <h1 className="text-2xl font-bold mb-2 text-purple-800">Pembahasan Soal Premium</h1>
-            <p className="text-gray-600 mb-6">Ajukan permintaan akses pembahasan kepada Admin.</p>
+            <h1 className="text-2xl font-bold mb-2 text-purple-800">Akses Pembahasan Soal</h1>
+            <p className="text-gray-600 mb-6">Ajukan permintaan akses pembahasan kepada Admin. Akses bersifat sukarela.</p>
             
             {isPremiumLocked ? (
               <div className="bg-gray-100 border-2 border-dashed border-gray-400 p-12 rounded-xl text-center mt-8">
@@ -262,6 +259,7 @@ export default function AnalisisPembahasan() {
 
                 {loadingQuestions ? <p className="text-center text-gray-500 py-10">Memuat data soal...</p> : realQuestions.length === 0 ? <p className="text-center text-gray-500 py-10">Belum ada soal di paket ini.</p> : (
                   <>
+                    {/* STEP 1: PREVIEW 5 SOAL ASLI */}
                     {step === 1 && (
                       <div className="space-y-4">
                         <div className="bg-yellow-50 border-l-4 border-yellow-500 p-4 mb-6 rounded">
@@ -295,9 +293,10 @@ export default function AnalisisPembahasan() {
                       </div>
                     )}
 
+                    {/* STEP 2: PILIH SOAL PREMIUM */}
                     {step === 2 && (
                       <div className="bg-white p-8 rounded-xl shadow-md border text-center">
-                        <h2 className="text-2xl font-bold mb-2">Pilih Soal yang Ingin Dibuka</h2>
+                        <h2 className="text-2xl font-bold mb-2">Pilih Soal yang Ingin Diakses</h2>
                         <p className="text-gray-600 mb-6">Pilih soal yang ingin Anda ajukan ke Admin.</p>
                         
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
@@ -327,6 +326,7 @@ export default function AnalisisPembahasan() {
                       </div>
                     )}
 
+                    {/* STEP 3: HASIL PEMBAHASAN / STATUS */}
                     {step === 3 && (
                       <div className="animate-fade-in">
                         <div className="bg-blue-50 p-6 rounded-xl shadow-md border-2 border-blue-500 text-center mb-8">
