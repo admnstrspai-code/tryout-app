@@ -183,10 +183,10 @@ export default function Dashboard() {
             📊 Analisis & Premium
           </button>
 
-          {/* TOMBOL PERSETUJUAN PREMIUM YANG BARU */}
+          {/* TOMBOL BARU: LOG DOWNLOAD */}
           {isPanitia && (
-            <button onClick={() => router.push('/dashboard/permintaan')} className="bg-pink-600 hover:bg-pink-700 text-white px-4 py-2 rounded shadow text-sm font-medium transition">
-              🔔 Persetujuan Premium
+            <button onClick={() => router.push('/dashboard/log-download')} className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded shadow text-sm font-medium transition">
+              📥 Log Download
             </button>
           )}
 
@@ -281,7 +281,6 @@ export default function Dashboard() {
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 border-b pb-2 gap-2">
             <h2 className="text-2xl font-bold text-gray-800">🏫 Statistik Ujian Per Sekolah (Realtime)</h2>
             
-            {/* TOMBOL RESET GLOBAL HANYA UNTUK ADMIN */}
             {role === 'admin' && (
               <button 
                 onClick={handleResetGlobal}
@@ -325,7 +324,6 @@ export default function Dashboard() {
                     <div className="flex justify-between"><span className="text-red-600 font-medium">⚠️ Pelanggaran</span><span className="font-bold">{sch.pelanggaran}</span></div>
                   </div>
                   
-                  {/* TOMBOL RESET PER SEKOLAH HANYA UNTUK ADMIN */}
                   {role === 'admin' && (
                     <button 
                       onClick={() => handleResetSchool(sch.nama)}
