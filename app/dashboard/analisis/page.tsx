@@ -25,8 +25,8 @@ type RealQuestion = {
   option_b: string; 
   option_c: string; 
   option_d: string; 
-  image_url?: string; 
-  pembahasan_text?: string 
+  image_url?: string | null; 
+  pembahasan_text?: string | null 
 }
 
 export default function AnalisisPembahasan() {
@@ -66,13 +66,15 @@ export default function AnalisisPembahasan() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
 
-      const { data: prof } = await supabase.from('profiles').select('school, role').eq('id', user.id).single()
+      // PERBAIKAN: 'school' diganti 'sekolah'
+      const { data: prof } = await supabase.from('profiles').select('sekolah, role').eq('id', user.id).single()
       if (!prof) return
       setRole(prof.role)
 
       let query;
       if (prof.role === 'pengawas' || prof.role === 'guru') {
-        query = supabase.from('analisis_per_sekolah').select('*').eq('school', prof.school).order('nomor_soal')
+        // PERBAIKAN: 'school' diganti 'sekolah'
+        query = supabase.from('analisis_per_sekolah').select('*').eq('sekolah', prof.sekolah).order('nomor_soal')
       } else {
         query = supabase.from('analisis_butir_soal').select('*').order('nomor_soal')
       }
@@ -92,7 +94,6 @@ export default function AnalisisPembahasan() {
       
       const { data: { user } } = await supabase.auth.getUser()
       
-      // Ambil soal
       const { data: qData } = await supabase.from('questions').select('*').eq('exam_id', selectedExam).order('number')
       const { data: pData } = await supabase.from('pembahasan').select('question_id, text')
       
@@ -104,7 +105,6 @@ export default function AnalisisPembahasan() {
         setRealQuestions(mapped)
       }
 
-      // Ambil data request yang sudah di-approve oleh admin
       if (user) {
         const { data: reqData } = await supabase
           .from('premium_requests')
@@ -114,7 +114,6 @@ export default function AnalisisPembahasan() {
           .eq('status', 'approved')
 
         if (reqData) {
-          // Gabungkan semua nomor soal yang sudah di-approve
           const allApproved = reqData.flatMap(r => r.question_numbers)
           setApprovedQuestions(allApproved)
         }
@@ -126,17 +125,25 @@ export default function AnalisisPembahasan() {
     fetchRealQuestionsAndRequests()
   }, [selectedExam])
 
+  // PERBAIKAN: Memanggil API AI Gemini yang sesungguhnya
   const handleGenerateAI = async (q: RealQuestion) => {
     if (!confirm('Generate pembahasan menggunakan AI untuk soal ini?')) return
     setIsGenerating(q.id)
     try {
-      await new Promise(resolve => setTimeout(resolve, 2000)) 
-      const aiText = `Ini adalah teks pembahasan hasil AI untuk soal nomor ${q.number}.`
-      const { error } = await supabase.from('pembahasan').upsert({ question_id: q.id, text: aiText }, { onConflict: 'question_id' })
-      if (error) throw error
-      setRealQuestions(prev => prev.map(item => item.id === q.id ? { ...item, pembahasan_text: aiText } : item))
+      const res = await fetch('/api/ai/pembahasan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question_id: q.id })
+      })
+      const result = await res.json()
+      
+      if (result.success) {
+        setRealQuestions(prev => prev.map(item => item.id === q.id ? { ...item, pembahasan_text: result.text } : item))
+      } else {
+        alert('Gagal generate: ' + result.error)
+      }
     } catch (err: any) {
-      alert('Gagal generate: ' + err.message)
+      alert('Gagal menghubungi AI: ' + err.message)
     } finally {
       setIsGenerating(null)
     }
@@ -160,7 +167,7 @@ export default function AnalisisPembahasan() {
       alert('Gagal mengajukan permintaan: ' + error.message)
     } else {
       alert('Permintaan berhasil dikirim ke Admin. Silakan tunggu persetujuan.')
-      setStep(3) // Lanjut ke halaman status
+      setStep(3)
     }
     setIsRequesting(false)
   }
@@ -255,7 +262,6 @@ export default function AnalisisPembahasan() {
 
                 {loadingQuestions ? <p className="text-center text-gray-500 py-10">Memuat data soal...</p> : realQuestions.length === 0 ? <p className="text-center text-gray-500 py-10">Belum ada soal di paket ini.</p> : (
                   <>
-                    {/* STEP 1: PREVIEW 5 SOAL ASLI */}
                     {step === 1 && (
                       <div className="space-y-4">
                         <div className="bg-yellow-50 border-l-4 border-yellow-500 p-4 mb-6 rounded">
@@ -273,7 +279,7 @@ export default function AnalisisPembahasan() {
                               {q.pembahasan_text ? q.pembahasan_text : (
                                 <div>
                                   <span className="text-red-500 italic">Pembahasan belum tersedia.</span>
-                                  {(role === 'admin' || role === 'guru') && (
+                                  {(role === 'admin' || role === 'panitia' || role === 'guru') && (
                                     <button onClick={() => handleGenerateAI(q)} disabled={isGenerating === q.id} className="ml-2 bg-purple-600 text-white px-2 py-1 rounded text-xs hover:bg-purple-700 disabled:opacity-50">
                                       {isGenerating === q.id ? 'Memproses...' : '✨ Generate AI'}
                                     </button>
@@ -289,7 +295,6 @@ export default function AnalisisPembahasan() {
                       </div>
                     )}
 
-                    {/* STEP 2: PILIH SOAL PREMIUM */}
                     {step === 2 && (
                       <div className="bg-white p-8 rounded-xl shadow-md border text-center">
                         <h2 className="text-2xl font-bold mb-2">Pilih Soal yang Ingin Dibuka</h2>
@@ -322,14 +327,13 @@ export default function AnalisisPembahasan() {
                       </div>
                     )}
 
-                    {/* STEP 3: HASIL PEMBAHASAN / STATUS */}
                     {step === 3 && (
                       <div className="animate-fade-in">
                         <div className="bg-blue-50 p-6 rounded-xl shadow-md border-2 border-blue-500 text-center mb-8">
                           <div className="text-4xl mb-2">⏳</div>
-                          <h2 className="text-2xl font-bold text-blue-700 mb-2">Permintaan Terkirim</h2>
+                          <h2 className="text-2xl font-bold text-blue-700 mb-2">Status Permintaan</h2>
                           <p className="text-gray-600">Permintaan Anda sedang diproses oleh Admin. Halaman ini akan otomatis menampilkan pembahasan jika sudah disetujui.</p>
-                          <button onClick={() => setStep(2)} className="mt-4 bg-blue-600 text-white px-6 py-2 rounded font-bold">Cek Status / Pilih Soal Lain</button>
+                          <button onClick={() => { setSelectedExam(selectedExam); setStep(2); }} className="mt-4 bg-blue-600 text-white px-6 py-2 rounded font-bold">Refresh Status</button>
                         </div>
 
                         <div className="space-y-4">

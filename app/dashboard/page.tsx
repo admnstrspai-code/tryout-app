@@ -183,6 +183,13 @@ export default function Dashboard() {
             📊 Analisis & Premium
           </button>
 
+          {/* TOMBOL PERSETUJUAN PREMIUM YANG BARU */}
+          {isPanitia && (
+            <button onClick={() => router.push('/dashboard/permintaan')} className="bg-pink-600 hover:bg-pink-700 text-white px-4 py-2 rounded shadow text-sm font-medium transition">
+              🔔 Persetujuan Premium
+            </button>
+          )}
+
           {isSuperAdmin && (
             <>
               <select value={lockMode} onChange={(e) => handleLockChange(e.target.value)} className="px-4 py-2 rounded shadow text-sm font-bold bg-red-600 text-white cursor-pointer">
