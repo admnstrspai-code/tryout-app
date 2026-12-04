@@ -109,7 +109,7 @@ export default function AnalisisPembahasan() {
     }
   }
 
-  const totalTagihan = selectedQuestions.length * 2000
+  const totalTagihan = selectedQuestions.length * 
 
   return (
     <main className="flex flex-col md:flex-row min-h-screen bg-gray-50">
