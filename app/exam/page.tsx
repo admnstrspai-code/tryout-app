@@ -296,7 +296,21 @@ export default function ExamPage() {
           }} 
           className="bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded font-bold w-full transition"
         >
+                  <button 
+          onClick={async () => {
+            // 1. Matikan kamera paksa
+            if (videoRef.current && videoRef.current.srcObject) {
+              const stream = videoRef.current.srcObject as MediaStream;
+              stream.getTracks().forEach(track => track.stop());
+            }
+            // 2. Logout dan kembali ke halaman login
+            await supabase.auth.signOut(); 
+            router.push('/'); 
+          }} 
+          className="bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded font-bold w-full transition"
+        >
           Logout & Kembali ke Login
+        </button>
         </button>
       </div>
     </main>

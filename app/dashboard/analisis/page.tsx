@@ -131,7 +131,6 @@ export default function AnalisisPembahasan() {
   }
 
   const handleDownload = async () => {
-    // PENGAMAN: Hanya role 'pengawas' yang bisa download
     if (role !== 'pengawas') {
       alert('⚠️ Hanya akun Pengawas (@pengawas.com) yang diizinkan untuk mendownload pembahasan.')
       return
@@ -143,7 +142,6 @@ export default function AnalisisPembahasan() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
 
-    // Rekam log download ke database
     const { error } = await supabase.from('download_logs').insert({
       user_id: user.id,
       sekolah: schoolName,
@@ -157,11 +155,8 @@ export default function AnalisisPembahasan() {
       return
     }
 
-    // Lanjut ke step 3 (Tampilan untuk Print/Simpan PDF)
     setStep(3)
     setIsDownloading(false)
-    
-    // Trigger print dialog setelah render selesai
     setTimeout(() => { window.print() }, 500)
   }
 
@@ -178,7 +173,6 @@ export default function AnalisisPembahasan() {
 
   return (
     <main className="flex flex-col md:flex-row min-h-screen bg-gray-50 print:bg-white">
-      {/* SIDEBAR KIRI (Disembunyikan saat print) */}
       <aside className="w-full md:w-64 bg-white border-r shadow-sm p-4 flex flex-col gap-2 md:sticky md:top-0 md:h-screen z-10 print:hidden">
         <h2 className="font-bold text-xl mb-4 text-gray-800 border-b pb-2">Menu Analisis</h2>
         <button onClick={() => setActiveTab('analisis')} className={`text-left px-4 py-3 rounded-lg font-bold transition ${activeTab === 'analisis' ? 'bg-blue-600 text-white shadow-md' : 'hover:bg-gray-100 text-gray-700'}`}>📊 Analisis Soal</button>
@@ -233,7 +227,6 @@ export default function AnalisisPembahasan() {
 
         {activeTab === 'premium' && (
           <div className="animate-fade-in max-w-4xl">
-            {/* HEADER PRINT */}
             <div className="hidden print:block mb-8 text-center">
               <h1 className="text-2xl font-bold">PEMBAHASAN SOAL TRY OUT PAI</h1>
               <p className="text-lg">Sekolah: {schoolName}</p>
@@ -245,7 +238,8 @@ export default function AnalisisPembahasan() {
               <p className="text-gray-600 mb-6">Silakan pilih dan unduh pembahasan soal untuk keperluan evaluasi pembelajaran.</p>
             </div>
             
-            {isPremiumLocked ? (
+            {/* PERBAIKAN: Admin tidak terkena lock, hanya role lain */}
+            {(isPremiumLocked && role !== 'admin') ? (
               <div className="bg-gray-100 border-2 border-dashed border-gray-400 p-12 rounded-xl text-center mt-8 print:hidden">
                 <div className="text-6xl mb-4">🚧</div>
                 <h2 className="text-2xl font-bold text-gray-700 mb-2">Dalam Pengembangan</h2>
@@ -265,7 +259,6 @@ export default function AnalisisPembahasan() {
 
                 {loadingQuestions ? <p className="text-center text-gray-500 py-10 print:hidden">Memuat data soal...</p> : realQuestions.length === 0 ? <p className="text-center text-gray-500 py-10 print:hidden">Belum ada soal di paket ini.</p> : (
                   <>
-                    {/* STEP 1: PREVIEW 5 SOAL ASLI (Pratinjau) */}
                     {step === 1 && (
                       <div className="space-y-4 print:hidden">
                         <div className="bg-yellow-50 border-l-4 border-yellow-500 p-4 mb-6 rounded">
@@ -283,7 +276,8 @@ export default function AnalisisPembahasan() {
                               {q.pembahasan_text ? q.pembahasan_text : (
                                 <div>
                                   <span className="text-red-500 italic">Pembahasan belum tersedia.</span>
-                                  {(role === 'admin' || role === 'panitia' || role === 'guru') && (
+                                  {/* PERBAIKAN: Generate AI hanya untuk admin@admin.com */}
+                                  {role === 'admin' && (
                                     <button onClick={() => handleGenerateAI(q)} disabled={isGenerating === q.id} className="ml-2 bg-purple-600 text-white px-2 py-1 rounded text-xs hover:bg-purple-700 disabled:opacity-50">
                                       {isGenerating === q.id ? 'Memproses...' : '✨ Generate AI'}
                                     </button>
@@ -299,7 +293,6 @@ export default function AnalisisPembahasan() {
                       </div>
                     )}
 
-                    {/* STEP 2: PILIH SOAL UNTUK DIDOWNLOAD */}
                     {step === 2 && (
                       <div className="bg-white p-8 rounded-xl shadow-md border text-center print:hidden">
                         <h2 className="text-2xl font-bold mb-2">Pilih Soal yang Ingin Didownload</h2>
@@ -322,7 +315,6 @@ export default function AnalisisPembahasan() {
                         <div className="flex flex-col md:flex-row gap-3 justify-center items-center">
                           <button onClick={() => setStep(1)} className="bg-gray-200 hover:bg-gray-300 px-6 py-3 rounded-lg font-bold text-gray-700 transition w-full md:w-auto">Kembali</button>
                           
-                          {/* PENGAMAN UI: Tombol Download Hanya Muncul untuk Pengawas */}
                           {role === 'pengawas' ? (
                             <button onClick={handleDownload} disabled={selectedQuestions.length === 0 || isDownloading} className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition w-full md:w-auto">
                               {isDownloading ? 'Memproses...' : '⬇️ Download Pembahasan Terpilih'}
@@ -336,7 +328,6 @@ export default function AnalisisPembahasan() {
                       </div>
                     )}
 
-                    {/* STEP 3: HASIL DOWNLOAD (UNTUK PRINT/SIMPAN PDF) */}
                     {step === 3 && (
                       <div className="animate-fade-in">
                         <div className="bg-green-50 p-6 rounded-xl shadow-md border-2 border-green-500 text-center mb-8 print:hidden">
