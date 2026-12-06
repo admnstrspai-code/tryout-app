@@ -142,6 +142,7 @@ export default function AnalisisPembahasan() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
 
+    // Mencatat log HANYA untuk soal premium (soal 6 ke atas) yang dipilih
     const { error } = await supabase.from('download_logs').insert({
       user_id: user.id,
       sekolah: schoolName,
@@ -238,7 +239,6 @@ export default function AnalisisPembahasan() {
               <p className="text-gray-600 mb-6">Silakan pilih dan unduh pembahasan soal untuk keperluan evaluasi pembelajaran.</p>
             </div>
             
-            {/* PERBAIKAN: Admin tidak terkena lock, hanya role lain */}
             {(isPremiumLocked && role !== 'admin') ? (
               <div className="bg-gray-100 border-2 border-dashed border-gray-400 p-12 rounded-xl text-center mt-8 print:hidden">
                 <div className="text-6xl mb-4">🚧</div>
@@ -276,7 +276,6 @@ export default function AnalisisPembahasan() {
                               {q.pembahasan_text ? q.pembahasan_text : (
                                 <div>
                                   <span className="text-red-500 italic">Pembahasan belum tersedia.</span>
-                                  {/* PERBAIKAN: Generate AI hanya untuk admin@admin.com */}
                                   {role === 'admin' && (
                                     <button onClick={() => handleGenerateAI(q)} disabled={isGenerating === q.id} className="ml-2 bg-purple-600 text-white px-2 py-1 rounded text-xs hover:bg-purple-700 disabled:opacity-50">
                                       {isGenerating === q.id ? 'Memproses...' : '✨ Generate AI'}
@@ -339,7 +338,8 @@ export default function AnalisisPembahasan() {
                         </div>
 
                         <div className="space-y-4">
-                          {premiumQuestions.filter(q => selectedQuestions.includes(q.number)).map(q => (
+                          {/* PERBAIKAN: Menggunakan index < 5 agar 5 soal pertama selalu tampil, ditambah soal pilihan */}
+                          {realQuestions.filter((q, idx) => idx < 5 || selectedQuestions.includes(q.number)).map(q => (
                             <div key={q.id} className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 print:border-b print:shadow-none print:rounded-none">
                               <p className="font-bold text-lg text-gray-800 mb-3">{q.number}. {q.question}</p>
                               {q.image_url && <img src={q.image_url} alt={`Gambar ${q.number}`} className="max-w-full h-auto max-h-[300px] object-contain rounded-lg mb-4 mx-auto border" />}
