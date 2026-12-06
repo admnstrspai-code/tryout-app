@@ -1,13 +1,15 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
-import { GoogleGenerativeAI } from '@google/generative-ai'
+import { GoogleGenAI } from '@google/genai'
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 )
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '')
+// Inisialisasi dengan library baru
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' })
+
 const MAX_MATERI_CHARS = 200000
 
 export async function POST(request: Request) {
@@ -56,10 +58,13 @@ export async function POST(request: Request) {
       prompt = `${baseInstruction}\n${baseSoalInfo}\n\nJelaskan mengapa jawaban ${q.correct_option} benar dengan bahasa anak SD.`
     }
 
-    // 4. Panggil AI
-    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' })
-    const result = await model.generateContent(prompt)
-    const text = result.response.text()
+    // 4. Panggil AI dengan library baru dan model gemini-3.8-flash
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.8-flash',
+      contents: prompt,
+    })
+    
+    const text = response.text
 
     // 5. Simpan cache
     await supabaseAdmin.from('pembahasan').upsert({ question_id, text }, { onConflict: 'question_id' })
