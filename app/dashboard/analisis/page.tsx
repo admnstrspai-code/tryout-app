@@ -107,26 +107,31 @@ export default function AnalisisPembahasan() {
     fetchRealQuestions()
   }, [selectedExam])
 
-  const handleGenerateAI = async (q: RealQuestion) => {
-    if (!confirm('Generate pembahasan menggunakan AI untuk soal ini?')) return
+  // FUNGSI AI DENGAN FITUR FORCE REGENERATE
+  const handleGenerateAI = async (q: RealQuestion, force = false) => {
+    if (force && !confirm('Generate ulang pembahasan ini? (Teks lama akan ditimpa)')) return
     setIsGenerating(q.id)
+    
     try {
-      const res = await fetch('/api/ai/pembahasan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question_id: q.id })
+      const res = await fetch('/api/ai/pembahasan', { 
+        method: 'POST', 
+        headers: { 'Content-Type': 'application/json' }, 
+        body: JSON.stringify({ 
+          question_id: q.id, 
+          force_regenerate: force // Kirim flag ke API
+        }) 
       })
       const result = await res.json()
       
       if (result.success) {
         setRealQuestions(prev => prev.map(item => item.id === q.id ? { ...item, pembahasan_text: result.text } : item))
       } else {
-        alert('Gagal generate: ' + result.error)
+        alert('Gagal: ' + result.error)
       }
-    } catch (err: any) {
-      alert('Gagal menghubungi AI: ' + err.message)
-    } finally {
-      setIsGenerating(null)
+    } catch (err: any) { 
+      alert('Error: ' + err.message) 
+    } finally { 
+      setIsGenerating(null) 
     }
   }
 
@@ -142,7 +147,6 @@ export default function AnalisisPembahasan() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return
 
-    // Mencatat log HANYA untuk soal premium (soal 6 ke atas) yang dipilih
     const { error } = await supabase.from('download_logs').insert({
       user_id: user.id,
       sekolah: schoolName,
@@ -174,6 +178,7 @@ export default function AnalisisPembahasan() {
 
   return (
     <main className="flex flex-col md:flex-row min-h-screen bg-gray-50 print:bg-white">
+      {/* SIDEBAR KIRI */}
       <aside className="w-full md:w-64 bg-white border-r shadow-sm p-4 flex flex-col gap-2 md:sticky md:top-0 md:h-screen z-10 print:hidden">
         <h2 className="font-bold text-xl mb-4 text-gray-800 border-b pb-2">Menu Analisis</h2>
         <button onClick={() => setActiveTab('analisis')} className={`text-left px-4 py-3 rounded-lg font-bold transition ${activeTab === 'analisis' ? 'bg-blue-600 text-white shadow-md' : 'hover:bg-gray-100 text-gray-700'}`}>📊 Analisis Soal</button>
@@ -183,6 +188,7 @@ export default function AnalisisPembahasan() {
         </div>
       </aside>
 
+      {/* KONTEN UTAMA */}
       <section className="flex-1 p-4 md:p-8">
         {activeTab === 'analisis' && (
           <div className="animate-fade-in print:hidden">
@@ -228,6 +234,7 @@ export default function AnalisisPembahasan() {
 
         {activeTab === 'premium' && (
           <div className="animate-fade-in max-w-4xl">
+            {/* HEADER PRINT */}
             <div className="hidden print:block mb-8 text-center">
               <h1 className="text-2xl font-bold">PEMBAHASAN SOAL TRY OUT PAI</h1>
               <p className="text-lg">Sekolah: {schoolName}</p>
@@ -259,6 +266,7 @@ export default function AnalisisPembahasan() {
 
                 {loadingQuestions ? <p className="text-center text-gray-500 py-10 print:hidden">Memuat data soal...</p> : realQuestions.length === 0 ? <p className="text-center text-gray-500 py-10 print:hidden">Belum ada soal di paket ini.</p> : (
                   <>
+                    {/* STEP 1: PREVIEW 5 SOAL ASLI */}
                     {step === 1 && (
                       <div className="space-y-4 print:hidden">
                         <div className="bg-yellow-50 border-l-4 border-yellow-500 p-4 mb-6 rounded">
@@ -271,13 +279,29 @@ export default function AnalisisPembahasan() {
                             <p className="font-bold text-lg text-gray-800 mb-3">{q.number}. {q.question}</p>
                             {q.image_url && <img src={q.image_url} alt={`Gambar ${q.number}`} className="max-w-full h-auto max-h-[300px] object-contain rounded-lg mb-4 mx-auto border" />}
                             <div className="mb-4"><p className="text-sm text-green-700 font-bold mb-1">✅ Kunci Jawaban: {q.correct_option}</p></div>
-                            <div className="text-sm text-gray-700 bg-purple-50 p-4 rounded-lg leading-relaxed border border-purple-100">
-                              <strong className="text-purple-800 block mb-1">Pembahasan:</strong> 
-                              {q.pembahasan_text ? q.pembahasan_text : (
+                            
+                            {/* KOTAK PEMBAHASAN DENGAN TOMBOL GENERATE ULANG */}
+                            <div className="text-sm bg-purple-50 p-4 rounded-lg border">
+                              <div className="flex justify-between items-start mb-2">
+                                <strong className="text-purple-800">Pembahasan:</strong>
+                                {role === 'admin' && q.pembahasan_text && (
+                                  <button 
+                                    onClick={() => handleGenerateAI(q, true)} 
+                                    disabled={isGenerating === q.id} 
+                                    className="text-[10px] bg-purple-200 text-purple-800 px-2 py-1 rounded hover:bg-purple-300 disabled:opacity-50 transition font-bold"
+                                  >
+                                    {isGenerating === q.id ? 'Memproses...' : '🔄 Generate Ulang'}
+                                  </button>
+                                )}
+                              </div>
+                              
+                              {q.pembahasan_text ? (
+                                <span>{q.pembahasan_text}</span>
+                              ) : (
                                 <div>
-                                  <span className="text-red-500 italic">Pembahasan belum tersedia.</span>
+                                  <span className="text-red-500 italic">Belum ada pembahasan.</span>
                                   {role === 'admin' && (
-                                    <button onClick={() => handleGenerateAI(q)} disabled={isGenerating === q.id} className="ml-2 bg-purple-600 text-white px-2 py-1 rounded text-xs hover:bg-purple-700 disabled:opacity-50">
+                                    <button onClick={() => handleGenerateAI(q)} disabled={isGenerating === q.id} className="ml-2 bg-purple-600 text-white px-2 py-1 rounded text-xs hover:bg-purple-700 transition">
                                       {isGenerating === q.id ? 'Memproses...' : '✨ Generate AI'}
                                     </button>
                                   )}
@@ -292,6 +316,7 @@ export default function AnalisisPembahasan() {
                       </div>
                     )}
 
+                    {/* STEP 2: PILIH SOAL UNTUK DIDOWNLOAD */}
                     {step === 2 && (
                       <div className="bg-white p-8 rounded-xl shadow-md border text-center print:hidden">
                         <h2 className="text-2xl font-bold mb-2">Pilih Soal yang Ingin Didownload</h2>
@@ -327,6 +352,7 @@ export default function AnalisisPembahasan() {
                       </div>
                     )}
 
+                    {/* STEP 3: HASIL DOWNLOAD (UNTUK PRINT/SIMPAN PDF) */}
                     {step === 3 && (
                       <div className="animate-fade-in">
                         <div className="bg-green-50 p-6 rounded-xl shadow-md border-2 border-green-500 text-center mb-8 print:hidden">
@@ -338,7 +364,6 @@ export default function AnalisisPembahasan() {
                         </div>
 
                         <div className="space-y-4">
-                          {/* PERBAIKAN: Menggunakan index < 5 agar 5 soal pertama selalu tampil, ditambah soal pilihan */}
                           {realQuestions.filter((q, idx) => idx < 5 || selectedQuestions.includes(q.number)).map(q => (
                             <div key={q.id} className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 print:border-b print:shadow-none print:rounded-none">
                               <p className="font-bold text-lg text-gray-800 mb-3">{q.number}. {q.question}</p>
