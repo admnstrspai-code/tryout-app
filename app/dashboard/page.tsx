@@ -170,41 +170,78 @@ export default function Dashboard() {
         </div>
         
         <div className="flex flex-wrap gap-2 items-center">
+          {/* TOMBOL PANITIA & ADMIN */}
           {isPanitia && (
             <>
-              <button onClick={() => lockSoalActive ? alert('⛔ Ujian berlangsung, entri soal dikunci!') : router.push('/dashboard/soal')} className={`px-4 py-2 rounded shadow text-sm font-medium ${lockSoalActive ? 'bg-gray-400 text-gray-200' : 'bg-purple-600 text-white'}`}>📝 Input Soal</button>
-              <button onClick={() => lockSiswaActive ? alert('⛔ Ujian berlangsung, import siswa dikunci!') : router.push('/dashboard/siswa')} className={`px-4 py-2 rounded shadow text-sm font-medium ${lockSiswaActive ? 'bg-gray-400 text-gray-200' : 'bg-green-600 text-white'}`}>👥 Import Siswa</button>
+              <button 
+                onClick={() => lockSoalActive ? alert('⛔ Ujian berlangsung, entri soal dikunci!') : router.push('/dashboard/soal')} 
+                className={`px-4 py-2 rounded shadow text-sm font-medium ${lockSoalActive ? 'bg-gray-400 text-gray-200' : 'bg-purple-600 text-white'}`}
+              >
+                📝 Input Soal
+              </button>
+              <button 
+                onClick={() => lockSiswaActive ? alert('⛔ Ujian berlangsung, import siswa dikunci!') : router.push('/dashboard/siswa')} 
+                className={`px-4 py-2 rounded shadow text-sm font-medium ${lockSiswaActive ? 'bg-gray-400 text-gray-200' : 'bg-green-600 text-white'}`}
+              >
+                👥 Import Siswa
+              </button>
             </>
           )}
           
-          <button onClick={() => router.push('/dashboard/rekap')} className="bg-orange-500 text-white px-4 py-2 rounded shadow text-sm font-medium">🏆 Rekap Nilai</button>
+          <button onClick={() => router.push('/dashboard/rekap')} className="bg-orange-500 text-white px-4 py-2 rounded shadow text-sm font-medium">
+            🏆 Rekap Nilai
+          </button>
           
           <button onClick={() => router.push('/dashboard/analisis')} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded shadow text-sm font-medium transition">
             📊 Analisis & Premium
           </button>
 
-          {/* TOMBOL BARU: LOG DOWNLOAD */}
+          {/* TOMBOL BARU: KELOLA MATERI AI (SUPER ADMIN ONLY) */}
+          {isSuperAdmin && (
+            <button 
+              onClick={() => router.push('/dashboard/materi')} 
+              className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded shadow text-sm font-medium transition"
+            >
+              📚 Kelola Materi AI
+            </button>
+          )}
+          
+          {/* TOMBOL LOG DOWNLOAD */}
           {isPanitia && (
-            <button onClick={() => router.push('/dashboard/log-download')} className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded shadow text-sm font-medium transition">
+            <button 
+              onClick={() => router.push('/dashboard/log-download')} 
+              className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded shadow text-sm font-medium transition"
+            >
               📥 Log Download
             </button>
           )}
 
+          {/* KUNCI SISTEM (SUPER ADMIN) */}
           {isSuperAdmin && (
             <>
-              <select value={lockMode} onChange={(e) => handleLockChange(e.target.value)} className="px-4 py-2 rounded shadow text-sm font-bold bg-red-600 text-white cursor-pointer">
+              <select 
+                value={lockMode} 
+                onChange={(e) => handleLockChange(e.target.value)} 
+                className="px-4 py-2 rounded shadow text-sm font-bold bg-red-600 text-white cursor-pointer"
+              >
                 <option value="none">🔓 Buka Semua</option>
                 <option value="soal">🔒 Kunci Soal</option>
                 <option value="siswa">🔒 Kunci Siswa</option>
                 <option value="both">🔒 Kunci Keduanya</option>
               </select>
 
-              <button onClick={togglePremiumLock} className={`px-4 py-2 rounded shadow text-sm font-bold ${isPremiumLocked ? 'bg-gray-600 text-white' : 'bg-purple-600 text-white'}`}>
+              <button 
+                onClick={togglePremiumLock} 
+                className={`px-4 py-2 rounded shadow text-sm font-bold ${isPremiumLocked ? 'bg-gray-600 text-white' : 'bg-purple-600 text-white'}`}
+              >
                 {isPremiumLocked ? '🔒 Premium Terkunci' : '🔓 Premium Aktif'}
               </button>
             </>
           )}
-          <button onClick={() => { supabase.auth.signOut(); router.push('/') }} className="bg-gray-800 text-white px-4 py-2 rounded shadow text-sm font-medium">Logout</button>
+          
+          <button onClick={() => { supabase.auth.signOut(); router.push('/') }} className="bg-gray-800 text-white px-4 py-2 rounded shadow text-sm font-medium">
+            Logout
+          </button>
         </div>
       </div>
 
@@ -216,10 +253,18 @@ export default function Dashboard() {
               <div key={ex.id} className={`p-4 rounded border-2 bg-white ${ex.is_open ? 'border-green-500' : 'border-gray-300'}`}>
                 <h3 className="font-bold text-lg mb-2">{ex.title}</h3>
                 <div className="grid grid-cols-2 gap-2 mb-4">
-                  <div className="p-2 bg-yellow-100 rounded"><label className="text-[10px] font-bold text-yellow-800 block mb-1">Min. Waktu</label><input type="number" defaultValue={ex.minimum_minutes || 60} onBlur={(e) => updateExamSetting(ex.id, 'minimum_minutes', e.target.value)} className="w-full border p-1 rounded text-sm" /></div>
-                  <div className="p-2 bg-blue-100 rounded"><label className="text-[10px] font-bold text-blue-800 block mb-1">Token</label><input type="text" defaultValue={ex.token || 'TOKEN123'} onBlur={(e) => updateExamSetting(ex.id, 'token', e.target.value)} className="w-full border p-1 rounded text-sm text-center font-mono font-bold uppercase" /></div>
+                  <div className="p-2 bg-yellow-100 rounded">
+                    <label className="text-[10px] font-bold text-yellow-800 block mb-1">Min. Waktu</label>
+                    <input type="number" defaultValue={ex.minimum_minutes || 60} onBlur={(e) => updateExamSetting(ex.id, 'minimum_minutes', e.target.value)} className="w-full border p-1 rounded text-sm" />
+                  </div>
+                  <div className="p-2 bg-blue-100 rounded">
+                    <label className="text-[10px] font-bold text-blue-800 block mb-1">Token</label>
+                    <input type="text" defaultValue={ex.token || 'TOKEN123'} onBlur={(e) => updateExamSetting(ex.id, 'token', e.target.value)} className="w-full border p-1 rounded text-sm text-center font-mono font-bold uppercase" />
+                  </div>
                 </div>
-                <button onClick={() => toggleExam(ex.id, ex.is_open)} className={`w-full py-2 rounded font-bold text-white ${ex.is_open ? 'bg-red-500' : 'bg-green-600'}`}>{ex.is_open ? 'Tutup Ujian' : 'Buka Ujian'}</button>
+                <button onClick={() => toggleExam(ex.id, ex.is_open)} className={`w-full py-2 rounded font-bold text-white ${ex.is_open ? 'bg-red-500' : 'bg-green-600'}`}>
+                  {ex.is_open ? 'Tutup Ujian' : 'Buka Ujian'}
+                </button>
               </div>
             ))}
           </div>
@@ -229,8 +274,25 @@ export default function Dashboard() {
       <section className="mb-6">
         <h2 className="text-red-700 font-semibold mb-2">🔴 Siswa Terkunci ({locked.length})</h2>
         <table className="w-full border">
-          <thead><tr className="bg-red-50"><th className="text-left p-2">Siswa</th><th className="text-left p-2">Sekolah</th><th className="text-left p-2">Waktu</th><th className="text-left p-2">Aksi</th></tr></thead>
-          <tbody>{locked.map(r => (<tr key={r.id} className="border-t bg-white"><td className="p-2">{r.profiles?.full_name}</td><td className="p-2">{r.profiles?.sekolah}</td><td className="p-2">{r.locked_at ? new Date(r.locked_at).toLocaleTimeString() : '-'}</td><td className="p-2"><button onClick={()=>unlock(r.id)} className="bg-red-600 text-white px-3 py-1 rounded text-sm">Buka Kunci</button></td></tr>))}{locked.length===0 && <tr className="bg-white"><td colSpan={4} className="p-4 text-gray-500 text-center">Aman.</td></tr>}</tbody>
+          <thead>
+            <tr className="bg-red-50">
+              <th className="text-left p-2">Siswa</th>
+              <th className="text-left p-2">Sekolah</th>
+              <th className="text-left p-2">Waktu</th>
+              <th className="text-left p-2">Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {locked.map(r => (
+              <tr key={r.id} className="border-t bg-white">
+                <td className="p-2">{r.profiles?.full_name}</td>
+                <td className="p-2">{r.profiles?.sekolah}</td>
+                <td className="p-2">{r.locked_at ? new Date(r.locked_at).toLocaleTimeString() : '-'}</td>
+                <td className="p-2"><button onClick={()=>unlock(r.id)} className="bg-red-600 text-white px-3 py-1 rounded text-sm">Buka Kunci</button></td>
+              </tr>
+            ))}
+            {locked.length===0 && <tr className="bg-white"><td colSpan={4} className="p-4 text-gray-500 text-center">Aman.</td></tr>}
+          </tbody>
         </table>
       </section>
 
@@ -239,8 +301,15 @@ export default function Dashboard() {
           <h2 className="text-xl font-bold text-blue-700 mb-4">📡 Monitoring Siswa {sekolah}</h2>
           <div className="bg-white rounded-lg shadow-sm border overflow-hidden">
             <table className="w-full text-left border-collapse">
-              <thead><tr className="bg-gray-100 text-sm"><th className="p-3">Nama</th><th className="p-3">ID</th><th className="p-3 text-center">Status</th></tr></thead>
-              <tbody>{siswaSekolah.map((siswa) => {
+              <thead>
+                <tr className="bg-gray-100 text-sm">
+                  <th className="p-3">Nama</th>
+                  <th className="p-3">ID</th>
+                  <th className="p-3 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {siswaSekolah.map((siswa) => {
                   const sesiSiswa = rows.find(r => r.user_id === siswa.id)
                   let statusLabel = 'Belum Login', statusColor = 'bg-gray-200 text-gray-700'
                   if (sesiSiswa) {
@@ -248,7 +317,13 @@ export default function Dashboard() {
                     else if (sesiSiswa.status === 'locked') { statusLabel = 'Melanggar'; statusColor = 'bg-red-100 text-red-700 animate-pulse' }
                     else if (sesiSiswa.status === 'finished') { statusLabel = 'Selesai'; statusColor = 'bg-blue-100 text-blue-700' }
                   }
-                  return (<tr key={siswa.id} className="border-b text-sm"><td className="p-3">{siswa.full_name}</td><td className="p-3">{siswa.id.slice(0,8)}...</td><td className="p-3 text-center"><span className={`px-3 py-1 rounded-full text-xs ${statusColor}`}>{statusLabel}</span></td></tr>)
+                  return (
+                    <tr key={siswa.id} className="border-b text-sm">
+                      <td className="p-3">{siswa.full_name}</td>
+                      <td className="p-3">{siswa.id.slice(0,8)}...</td>
+                      <td className="p-3 text-center"><span className={`px-3 py-1 rounded-full text-xs ${statusColor}`}>{statusLabel}</span></td>
+                    </tr>
+                  )
                 })}
               </tbody>
             </table>
@@ -260,7 +335,14 @@ export default function Dashboard() {
         <section className="mb-6 mt-10">
           <h2 className="text-blue-700 font-semibold mb-2">📊 Rekap Nilai Siswa</h2>
           <table className="w-full border">
-            <thead><tr className="bg-blue-50"><th className="text-left p-2">Nama</th><th className="text-left p-2">Sekolah</th><th className="text-left p-2">Status</th><th className="text-left p-2">Nilai</th></tr></thead>
+            <thead>
+              <tr className="bg-blue-50">
+                <th className="text-left p-2">Nama</th>
+                <th className="text-left p-2">Sekolah</th>
+                <th className="text-left p-2">Status</th>
+                <th className="text-left p-2">Nilai</th>
+              </tr>
+            </thead>
             <tbody>
               {done.map(r => (
                 <tr key={r.id} className="border-t bg-white">
