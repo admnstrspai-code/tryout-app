@@ -23,6 +23,13 @@ export default function Dashboard() {
   const [isPremiumLocked, setIsPremiumLocked] = useState<boolean>(true)
   const [loadingReset, setLoadingReset] = useState(false)
 
+  // State untuk Tambah Paket Baru
+  const [showAddForm, setShowAddForm] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
+  const [newDuration, setNewDuration] = useState(120)
+  const [newMinDuration, setNewMinDuration] = useState(60)
+  const [newToken, setNewToken] = useState('TOKEN123')
+
   const loadData = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser()
     let currentRole = '', currentSekolah = ''
@@ -80,6 +87,32 @@ export default function Dashboard() {
       .subscribe()
     return () => { supabase.removeChannel(ch) }
   }, [loadData])
+
+  // --- FUNGSI TAMBAH PAKET BARU ---
+  const handleAddPackage = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newTitle.trim()) return alert('Judul paket harus diisi!')
+    
+    const { error } = await supabase.from('exams').insert({
+      title: newTitle,
+      duration_minutes: newDuration,
+      minimum_minutes: newMinDuration,
+      token: newToken.toUpperCase(),
+      is_open: false // Default tertutup agar aman
+    })
+
+    if (error) {
+      alert('Gagal menambah paket: ' + error.message)
+    } else {
+      alert('✅ Paket ujian baru berhasil ditambahkan!')
+      setShowAddForm(false)
+      setNewTitle('')
+      setNewDuration(120)
+      setNewMinDuration(60)
+      setNewToken('TOKEN123')
+      loadData()
+    }
+  }
 
   const handleResetSchool = async (schoolName: string) => {
     if (!confirm(`⚠️ PERINGATAN!\n\nAnda akan mereset semua data ujian (jawaban, nilai, pelanggaran) untuk siswa dari sekolah:\n\n"${schoolName}"\n\nAkun siswa tidak akan terhapus, hanya data ujiannya saja yang hilang. Lanjutkan?`)) return
@@ -196,7 +229,7 @@ export default function Dashboard() {
             📊 Analisis & Premium
           </button>
 
-          {/* TOMBOL BARU: KELOLA MATERI AI (SUPER ADMIN ONLY) */}
+          {/* TOMBOL KELOLA MATERI AI (SUPER ADMIN ONLY) */}
           {isSuperAdmin && (
             <button 
               onClick={() => router.push('/dashboard/materi')} 
@@ -247,7 +280,44 @@ export default function Dashboard() {
 
       {isSuperAdmin && (
         <section className="mb-8 p-4 bg-yellow-50 border border-yellow-300 rounded-lg">
-          <h2 className="font-bold text-lg mb-4 text-yellow-800">👑 Kontrol Ujian</h2>
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="font-bold text-lg text-yellow-800">👑 Kontrol Ujian</h2>
+            <button 
+              onClick={() => setShowAddForm(!showAddForm)} 
+              className="bg-yellow-600 hover:bg-yellow-700 text-white px-4 py-2 rounded font-bold text-sm shadow transition"
+            >
+              {showAddForm ? 'Tutup Form' : '➕ Tambah Paket Ujian'}
+            </button>
+          </div>
+
+          {/* FORM TAMBAH PAKET BARU */}
+          {showAddForm && (
+            <form onSubmit={handleAddPackage} className="bg-white p-4 rounded-lg border border-yellow-300 mb-6 shadow-sm">
+              <h3 className="font-bold mb-3 text-gray-700">Form Paket Ujian Baru</h3>
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-3">
+                <div className="md:col-span-2">
+                  <label className="text-xs font-bold text-gray-600 block mb-1">Nama Paket (Wajib)</label>
+                  <input type="text" value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="Contoh: UAS Semester Ganjil" className="w-full border p-2 rounded text-sm" required />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-gray-600 block mb-1">Durasi Maks (menit)</label>
+                  <input type="number" value={newDuration} onChange={e => setNewDuration(parseInt(e.target.value))} className="w-full border p-2 rounded text-sm" required />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-gray-600 block mb-1">Durasi Min (menit)</label>
+                  <input type="number" value={newMinDuration} onChange={e => setNewMinDuration(parseInt(e.target.value))} className="w-full border p-2 rounded text-sm" required />
+                </div>
+              </div>
+              <div className="flex gap-3 items-end">
+                <div className="flex-1">
+                  <label className="text-xs font-bold text-gray-600 block mb-1">Token</label>
+                  <input type="text" value={newToken} onChange={e => setNewToken(e.target.value)} className="w-full border p-2 rounded text-sm uppercase font-mono" required />
+                </div>
+                <button type="submit" className="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded font-bold text-sm shadow">Simpan Paket</button>
+              </div>
+            </form>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {exams.map(ex => (
               <div key={ex.id} className={`p-4 rounded border-2 bg-white ${ex.is_open ? 'border-green-500' : 'border-gray-300'}`}>
