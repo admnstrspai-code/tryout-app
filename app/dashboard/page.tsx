@@ -199,6 +199,16 @@ export default function Dashboard() {
     return true;
   });
 
+  // LOGIKA PERINGKAT GLOBAL (LINTAS SEKOLAH)
+  const globalRanking = done
+    .sort((a, b) => {
+      if ((b.score ?? 0) !== (a.score ?? 0)) {
+        return (b.score ?? 0) - (a.score ?? 0);
+      }
+      // Jika nilai sama, urutkan berdasarkan nama abjad
+      return (a.profiles?.full_name || '').localeCompare(b.profiles?.full_name || '');
+    });
+
   return (
     <main className="p-6 max-w-7xl mx-auto">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
@@ -365,6 +375,53 @@ export default function Dashboard() {
                     </tr>
                   )
                 })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* ========================================================= */}
+      {/* PAPAN PERINGKAT GLOBAL (LINTAS SEKOLAH)                   */}
+      {/* ========================================================= */}
+      {isPanitia && (
+        <section className="mt-12 mb-10 bg-white rounded-xl shadow-sm border overflow-hidden">
+          <div className="p-4 bg-gradient-to-r from-blue-600 to-indigo-600 border-b flex flex-col md:flex-row justify-between items-start md:items-center gap-2">
+            <h2 className="text-xl font-bold text-white flex items-center gap-2">
+              🏆 Papan Peringkat Global Kapanewon
+            </h2>
+            <span className="text-sm font-bold bg-white/20 text-white px-3 py-1 rounded-full border border-white/30">
+              Top {Math.min(globalRanking.length, 50)} Siswa Lintas Sekolah
+            </span>
+          </div>
+          <div className="max-h-[500px] overflow-y-auto">
+            <table className="w-full text-left border-collapse">
+              <thead className="bg-gray-100 sticky top-0 text-sm z-10">
+                <tr>
+                  <th className="p-3 w-16 text-center font-bold">Rank</th>
+                  <th className="p-3 font-bold">Nama Siswa</th>
+                  <th className="p-3 font-bold">Asal Sekolah</th>
+                  <th className="p-3 text-center w-24 font-bold">Nilai</th>
+                </tr>
+              </thead>
+              <tbody>
+                {globalRanking.slice(0, 50).map((r, index) => (
+                  <tr key={r.id} className="border-b hover:bg-blue-50 transition text-sm">
+                    <td className="p-3 text-center font-bold text-gray-500 text-lg">
+                      {index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : index + 1}
+                    </td>
+                    <td className="p-3 font-medium text-gray-800">{r.profiles?.full_name}</td>
+                    <td className="p-3 text-gray-600">{r.profiles?.sekolah}</td>
+                    <td className="p-3 text-center">
+                      <span className={`px-3 py-1 rounded font-bold ${r.score && r.score >= 70 ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                        {r.score ?? 0}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+                {globalRanking.length === 0 && (
+                  <tr><td colSpan={4} className="p-8 text-center text-gray-500">Belum ada siswa yang menyelesaikan ujian.</td></tr>
+                )}
               </tbody>
             </table>
           </div>
