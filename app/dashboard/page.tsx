@@ -30,6 +30,10 @@ export default function Dashboard() {
   const [newMinDuration, setNewMinDuration] = useState(60)
   const [newToken, setNewToken] = useState('TOKEN123')
 
+  // State untuk Filter & Buka-Tutup Rekap Nilai
+  const [filterStatus, setFilterStatus] = useState<'SEMUA' | 'TUNTAS' | 'BERJALAN' | 'BELUM'>('SEMUA')
+  const [expandedSchool, setExpandedSchool] = useState<string | null>(null)
+
   const loadData = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser()
     let currentRole = '', currentSekolah = ''
@@ -88,7 +92,6 @@ export default function Dashboard() {
     return () => { supabase.removeChannel(ch) }
   }, [loadData])
 
-  // --- FUNGSI TAMBAH PAKET BARU ---
   const handleAddPackage = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newTitle.trim()) return alert('Judul paket harus diisi!')
@@ -98,7 +101,7 @@ export default function Dashboard() {
       duration_minutes: newDuration,
       minimum_minutes: newMinDuration,
       token: newToken.toUpperCase(),
-      is_open: false // Default tertutup agar aman
+      is_open: false
     })
 
     if (error) {
@@ -115,39 +118,30 @@ export default function Dashboard() {
   }
 
   const handleResetSchool = async (schoolName: string) => {
-    if (!confirm(`⚠️ PERINGATAN!\n\nAnda akan mereset semua data ujian (jawaban, nilai, pelanggaran) untuk siswa dari sekolah:\n\n"${schoolName}"\n\nAkun siswa tidak akan terhapus, hanya data ujiannya saja yang hilang. Lanjutkan?`)) return
-    
+    if (!confirm(`⚠️ PERINGATAN!\n\nReset semua data ujian untuk sekolah:\n\n"${schoolName}"\n\nLanjutkan?`)) return
     setLoadingReset(true)
     try {
       const { data: siswaData } = await supabase.from('profiles').select('id').eq('sekolah', schoolName).eq('role', 'siswa')
       if (!siswaData || siswaData.length === 0) throw new Error('Tidak ada siswa di sekolah ini.')
-      
       const userIds = siswaData.map(s => s.id)
       const { error } = await supabase.from('sessions').delete().in('user_id', userIds)
       if (error) throw error
-      
-      alert(`✅ Data ujian untuk sekolah ${schoolName} berhasil direset.`)
+      alert(`✅ Data ujian ${schoolName} berhasil direset.`)
       loadData()
-    } catch (err: any) {
-      alert('Gagal reset sekolah: ' + err.message)
-    }
+    } catch (err: any) { alert('Gagal reset sekolah: ' + err.message) }
     setLoadingReset(false)
   }
 
   const handleResetGlobal = async () => {
-    if (!confirm(`🚨 PERINGATAN SANGAT KERAS! 🚨\n\nAnda akan mereset SELURUH data ujian di SEMUA SEKOLAH.\nSemua siswa akan kembali ke status "Belum Ujian".\n\nAksi ini tidak bisa dibatalkan! Yakin?`)) return
-    if (!confirm(`Konfirmasi Terakhir:\n\nHapus semua data ujian secara global?`)) return
-    
+    if (!confirm(`🚨 PERINGATAN SANGAT KERAS! 🚨\n\nReset SELURUH data ujian di SEMUA SEKOLAH?\n\nAksi ini tidak bisa dibatalkan!`)) return
+    if (!confirm(`Konfirmasi Terakhir:\n\nHapus semua data ujian?`)) return
     setLoadingReset(true)
     try {
       const { error } = await supabase.from('sessions').delete().neq('id', '00000000-0000-0000-0000-000000000000')
       if (error) throw error
-      
-      alert('✅ Seluruh data ujian di semua sekolah berhasil direset.')
+      alert('✅ Seluruh data ujian berhasil direset.')
       loadData()
-    } catch (err: any) {
-      alert('Gagal reset global: ' + err.message)
-    }
+    } catch (err: any) { alert('Gagal reset global: ' + err.message) }
     setLoadingReset(false)
   }
 
@@ -194,6 +188,17 @@ export default function Dashboard() {
   const lockSoalActive = (lockMode === 'soal' || lockMode === 'both') && role === 'panitia'
   const lockSiswaActive = (lockMode === 'siswa' || lockMode === 'both') && role === 'panitia'
 
+  // LOGIKA FILTER SEKOLAH
+  const filteredStats = schoolStats.filter(sch => {
+    if (filterStatus === 'SEMUA') return true;
+    const isTuntas = sch.selesai === sch.total && sch.total > 0;
+    const isBerjalan = sch.selesai > 0 || sch.proses > 0 || sch.pelanggaran > 0;
+    if (filterStatus === 'TUNTAS') return isTuntas;
+    if (filterStatus === 'BERJALAN') return isBerjalan && !isTuntas;
+    if (filterStatus === 'BELUM') return !isTuntas && !isBerjalan;
+    return true;
+  });
+
   return (
     <main className="p-6 max-w-7xl mx-auto">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
@@ -203,78 +208,47 @@ export default function Dashboard() {
         </div>
         
         <div className="flex flex-wrap gap-2 items-center">
-          {/* TOMBOL PANITIA & ADMIN */}
           {isPanitia && (
             <>
-              <button 
-                onClick={() => lockSoalActive ? alert('⛔ Ujian berlangsung, entri soal dikunci!') : router.push('/dashboard/soal')} 
-                className={`px-4 py-2 rounded shadow text-sm font-medium ${lockSoalActive ? 'bg-gray-400 text-gray-200' : 'bg-purple-600 text-white'}`}
-              >
-                📝 Input Soal
-              </button>
-              <button 
-                onClick={() => lockSiswaActive ? alert('⛔ Ujian berlangsung, import siswa dikunci!') : router.push('/dashboard/siswa')} 
-                className={`px-4 py-2 rounded shadow text-sm font-medium ${lockSiswaActive ? 'bg-gray-400 text-gray-200' : 'bg-green-600 text-white'}`}
-              >
-                👥 Import Siswa
-              </button>
+              <button onClick={() => lockSoalActive ? alert('⛔ Ujian berlangsung, entri soal dikunci!') : router.push('/dashboard/soal')} className={`px-4 py-2 rounded shadow text-sm font-medium ${lockSoalActive ? 'bg-gray-400 text-gray-200' : 'bg-purple-600 text-white'}`}>📝 Input Soal</button>
+              <button onClick={() => lockSiswaActive ? alert('⛔ Ujian berlangsung, import siswa dikunci!') : router.push('/dashboard/siswa')} className={`px-4 py-2 rounded shadow text-sm font-medium ${lockSiswaActive ? 'bg-gray-400 text-gray-200' : 'bg-green-600 text-white'}`}>👥 Import Siswa</button>
             </>
           )}
           
-          <button onClick={() => router.push('/dashboard/rekap')} className="bg-orange-500 text-white px-4 py-2 rounded shadow text-sm font-medium">
-            🏆 Rekap Nilai
-          </button>
+          <button onClick={() => router.push('/dashboard/rekap')} className="bg-orange-500 text-white px-4 py-2 rounded shadow text-sm font-medium">🏆 Rekap Nilai</button>
           
           <button onClick={() => router.push('/dashboard/analisis')} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded shadow text-sm font-medium transition">
             📊 Analisis & Premium
           </button>
 
-          {/* TOMBOL KELOLA MATERI AI (SUPER ADMIN ONLY) */}
           {isSuperAdmin && (
-            <button 
-              onClick={() => router.push('/dashboard/materi')} 
-              className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded shadow text-sm font-medium transition"
-            >
+            <button onClick={() => router.push('/dashboard/materi')} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded shadow text-sm font-medium transition">
               📚 Kelola Materi AI
             </button>
           )}
           
-          {/* TOMBOL LOG DOWNLOAD */}
           {isPanitia && (
-            <button 
-              onClick={() => router.push('/dashboard/log-download')} 
-              className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded shadow text-sm font-medium transition"
-            >
+            <button onClick={() => router.push('/dashboard/log-download')} className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded shadow text-sm font-medium transition">
               📥 Log Download
             </button>
           )}
 
-          {/* KUNCI SISTEM (SUPER ADMIN) */}
           {isSuperAdmin && (
             <>
-              <select 
-                value={lockMode} 
-                onChange={(e) => handleLockChange(e.target.value)} 
-                className="px-4 py-2 rounded shadow text-sm font-bold bg-red-600 text-white cursor-pointer"
-              >
+              <select value={lockMode} onChange={(e) => handleLockChange(e.target.value)} className="px-4 py-2 rounded shadow text-sm font-bold bg-red-600 text-white cursor-pointer">
                 <option value="none">🔓 Buka Semua</option>
                 <option value="soal">🔒 Kunci Soal</option>
                 <option value="siswa">🔒 Kunci Siswa</option>
                 <option value="both">🔒 Kunci Keduanya</option>
               </select>
 
-              <button 
-                onClick={togglePremiumLock} 
-                className={`px-4 py-2 rounded shadow text-sm font-bold ${isPremiumLocked ? 'bg-gray-600 text-white' : 'bg-purple-600 text-white'}`}
-              >
+              <button onClick={togglePremiumLock} className={`px-4 py-2 rounded shadow text-sm font-bold ${isPremiumLocked ? 'bg-gray-600 text-white' : 'bg-purple-600 text-white'}`}>
                 {isPremiumLocked ? '🔒 Premium Terkunci' : '🔓 Premium Aktif'}
               </button>
             </>
           )}
           
-          <button onClick={() => { supabase.auth.signOut(); router.push('/') }} className="bg-gray-800 text-white px-4 py-2 rounded shadow text-sm font-medium">
-            Logout
-          </button>
+          <button onClick={() => { supabase.auth.signOut(); router.push('/') }} className="bg-gray-800 text-white px-4 py-2 rounded shadow text-sm font-medium">Logout</button>
         </div>
       </div>
 
@@ -282,15 +256,11 @@ export default function Dashboard() {
         <section className="mb-8 p-4 bg-yellow-50 border border-yellow-300 rounded-lg">
           <div className="flex justify-between items-center mb-4">
             <h2 className="font-bold text-lg text-yellow-800">👑 Kontrol Ujian</h2>
-            <button 
-              onClick={() => setShowAddForm(!showAddForm)} 
-              className="bg-yellow-600 hover:bg-yellow-700 text-white px-4 py-2 rounded font-bold text-sm shadow transition"
-            >
+            <button onClick={() => setShowAddForm(!showAddForm)} className="bg-yellow-600 hover:bg-yellow-700 text-white px-4 py-2 rounded font-bold text-sm shadow transition">
               {showAddForm ? 'Tutup Form' : '➕ Tambah Paket Ujian'}
             </button>
           </div>
 
-          {/* FORM TAMBAH PAKET BARU */}
           {showAddForm && (
             <form onSubmit={handleAddPackage} className="bg-white p-4 rounded-lg border border-yellow-300 mb-6 shadow-sm">
               <h3 className="font-bold mb-3 text-gray-700">Form Paket Ujian Baru</h3>
@@ -401,51 +371,36 @@ export default function Dashboard() {
         </section>
       )}
 
-      {isPanitia && (
-        <section className="mb-6 mt-10">
-          <h2 className="text-blue-700 font-semibold mb-2">📊 Rekap Nilai Siswa</h2>
-          <table className="w-full border">
-            <thead>
-              <tr className="bg-blue-50">
-                <th className="text-left p-2">Nama</th>
-                <th className="text-left p-2">Sekolah</th>
-                <th className="text-left p-2">Status</th>
-                <th className="text-left p-2">Nilai</th>
-              </tr>
-            </thead>
-            <tbody>
-              {done.map(r => (
-                <tr key={r.id} className="border-t bg-white">
-                  <td className="p-2">{r.profiles?.full_name || r.user_id.slice(0,8)}</td>
-                  <td className="p-2 text-sm text-gray-600">{r.profiles?.sekolah || '-'}</td>
-                  <td className="p-2 text-green-600 font-medium text-sm">Selesai</td>
-                  <td className="p-2 font-bold text-lg">{r.score !== null ? r.score : '-'}</td>
-                </tr>
-              ))}
-              {done.length===0 && <tr className="bg-white"><td colSpan={4} className="p-4 text-gray-500 text-center">Belum ada siswa selesai.</td></tr>}
-            </tbody>
-          </table>
-        </section>
-      )}
-
+      {/* ========================================================= */}
+      {/* STATISTIK SEKOLAH & REKAP NILAI TERPADU (SATU LAYAR)     */}
+      {/* ========================================================= */}
       {isPanitia && (
         <section className="mt-12 mb-10">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 border-b pb-2 gap-2">
             <h2 className="text-2xl font-bold text-gray-800">🏫 Statistik Ujian Per Sekolah (Realtime)</h2>
             
-            {role === 'admin' && (
-              <button 
-                onClick={handleResetGlobal}
-                disabled={loadingReset}
-                className="bg-red-600 hover:bg-red-700 text-white px-5 py-2 rounded-lg font-bold shadow transition disabled:opacity-50"
+            <div className="flex flex-wrap gap-2 items-center">
+              <select 
+                value={filterStatus} 
+                onChange={(e) => setFilterStatus(e.target.value as any)} 
+                className="border-2 border-blue-500 p-2 rounded-lg bg-white text-sm font-bold text-gray-700 shadow-sm focus:outline-none"
               >
-                🚨 {loadingReset ? 'Memproses...' : 'RESET UJIAN GLOBAL'}
-              </button>
-            )}
+                <option value="SEMUA">Tampilkan Semua Sekolah</option>
+                <option value="TUNTAS">Hanya Tuntas (Hijau)</option>
+                <option value="BERJALAN">Hanya Berjalan (Kuning)</option>
+                <option value="BELUM">Hanya Belum Mulai (Abu-abu)</option>
+              </select>
+
+              {role === 'admin' && (
+                <button onClick={handleResetGlobal} disabled={loadingReset} className="bg-red-600 hover:bg-red-700 text-white px-5 py-2 rounded-lg font-bold shadow transition disabled:opacity-50 text-sm">
+                  🚨 {loadingReset ? 'Memproses...' : 'RESET GLOBAL'}
+                </button>
+              )}
+            </div>
           </div>
           
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {schoolStats.map((sch, idx) => {
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-start">
+            {filteredStats.map((sch, idx) => {
               let cardColor = 'bg-gray-50 border-gray-300'
               let badgeColor = 'bg-gray-200 text-gray-700'
               let statusText = 'Belum Mulai'
@@ -460,35 +415,74 @@ export default function Dashboard() {
                 statusText = 'Berjalan'
               }
 
+              const isExpanded = expandedSchool === sch.nama;
+              const siswaLulus = done.filter(r => r.profiles?.sekolah === sch.nama);
+
               return (
-                <div key={idx} className={`p-4 rounded-xl border-2 shadow-sm transition-all hover:scale-[1.02] ${cardColor} relative flex flex-col`}>
-                  <div className="flex justify-between items-start mb-3">
-                    <h3 className="font-bold text-lg leading-tight flex-1 pr-2 text-gray-800">{sch.nama}</h3>
-                    <span className={`text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-wider ${badgeColor}`}>{statusText}</span>
-                  </div>
-                  <div className="bg-white rounded-lg p-3 text-sm space-y-1.5 border shadow-inner mb-3 flex-1">
-                    <div className="flex justify-between font-bold border-b pb-2 mb-2 text-base text-gray-700">
-                      <span>Total Peserta</span><span>{sch.total}</span>
+                <div key={idx} className={`rounded-xl border-2 shadow-sm transition-all ${cardColor} flex flex-col`}>
+                  {/* KONTEN KARTU UTAMA */}
+                  <div className="p-4">
+                    <div className="flex justify-between items-start mb-3">
+                      <h3 className="font-bold text-lg leading-tight flex-1 pr-2 text-gray-800">{sch.nama}</h3>
+                      <span className={`text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-wider ${badgeColor}`}>{statusText}</span>
                     </div>
-                    <div className="flex justify-between"><span className="text-blue-600 font-medium">✅ Selesai</span><span className="font-bold">{sch.selesai}</span></div>
-                    <div className="flex justify-between"><span className="text-green-600 font-medium">⏳ Mengerjakan</span><span className="font-bold">{sch.proses}</span></div>
-                    <div className="flex justify-between"><span className="text-gray-500 font-medium">💤 Belum Mulai</span><span className="font-bold">{sch.belum}</span></div>
-                    <div className="flex justify-between"><span className="text-red-600 font-medium">⚠️ Pelanggaran</span><span className="font-bold">{sch.pelanggaran}</span></div>
+                    <div className="bg-white rounded-lg p-3 text-sm space-y-1.5 border shadow-inner mb-3">
+                      <div className="flex justify-between font-bold border-b pb-2 mb-2 text-base text-gray-700">
+                        <span>Total Peserta</span><span>{sch.total}</span>
+                      </div>
+                      <div className="flex justify-between"><span className="text-blue-600 font-medium">✅ Selesai</span><span className="font-bold">{sch.selesai}</span></div>
+                      <div className="flex justify-between"><span className="text-green-600 font-medium">⏳ Mengerjakan</span><span className="font-bold">{sch.proses}</span></div>
+                      <div className="flex justify-between"><span className="text-gray-500 font-medium">💤 Belum Mulai</span><span className="font-bold">{sch.belum}</span></div>
+                      <div className="flex justify-between"><span className="text-red-600 font-medium">⚠️ Pelanggaran</span><span className="font-bold">{sch.pelanggaran}</span></div>
+                    </div>
+
+                    {/* TOMBOL AKSI (LIHAT NILAI & RESET) */}
+                    <div className="flex flex-col gap-2">
+                      {sch.selesai > 0 && (
+                        <button 
+                          onClick={() => setExpandedSchool(isExpanded ? null : sch.nama)}
+                          className={`w-full font-bold py-2 rounded text-xs transition border shadow-sm flex items-center justify-center gap-1 ${isExpanded ? 'bg-blue-600 text-white border-blue-700' : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'}`}
+                        >
+                          {isExpanded ? '🔼 Tutup Nilai' : `📄 Lihat Nilai (${sch.selesai})`}
+                        </button>
+                      )}
+                      
+                      {role === 'admin' && (
+                        <button 
+                          onClick={() => handleResetSchool(sch.nama)}
+                          disabled={loadingReset || sch.total === 0}
+                          className="w-full bg-white border border-red-300 text-red-600 hover:bg-red-50 font-bold py-2 rounded text-xs transition disabled:opacity-50"
+                        >
+                          🔄 Reset Sekolah
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  
-                  {role === 'admin' && (
-                    <button 
-                      onClick={() => handleResetSchool(sch.nama)}
-                      disabled={loadingReset || sch.total === 0}
-                      className="w-full bg-white border border-red-300 text-red-600 hover:bg-red-50 font-bold py-2 rounded text-xs transition disabled:opacity-50"
-                    >
-                      🔄 Reset Sekolah Ini
-                    </button>
+
+                  {/* TABEL NILAI SISWA (MUNCUL SAAT DIKLIK) */}
+                  {isExpanded && (
+                    <div className="border-t-2 border-dashed border-blue-300 bg-white p-3 rounded-b-xl animate-fade-in">
+                      <div className="max-h-60 overflow-y-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-gray-100 sticky top-0">
+                            <tr><th className="p-2">Nama</th><th className="p-2 text-center">Nilai</th></tr>
+                          </thead>
+                          <tbody>
+                            {siswaLulus.sort((a,b) => (b.score || 0) - (a.score || 0)).map(s => (
+                              <tr key={s.id} className="border-b">
+                                <td className="p-2">{s.profiles?.full_name}</td>
+                                <td className="p-2 text-center font-bold text-blue-700">{s.score}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
                   )}
                 </div>
               )
             })}
-            {schoolStats.length === 0 && <p className="text-gray-500 col-span-full text-center py-10">Belum ada data siswa.</p>}
+            {filteredStats.length === 0 && <p className="text-gray-500 col-span-full text-center py-10">Tidak ada sekolah dengan status ini.</p>}
           </div>
         </section>
       )}
