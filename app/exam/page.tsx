@@ -5,7 +5,6 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 
-// Perbaikan: Menambahkan image_url pada type Q agar tidak perlu casting (as any)
 type Q = { 
   id: string; 
   number: number; 
@@ -57,7 +56,7 @@ export default function ExamPage() {
 
   const hideTimer = useRef<number | null>(null)
   const warnInterval = useRef<number | null>(null)
-  const videoRef = useRef<HTMLVideoElement>(null) // Ref untuk kamera
+  const videoRef = useRef<HTMLVideoElement>(null)
 
   // 1. INIT DATA
   useEffect(() => {
@@ -103,7 +102,6 @@ export default function ExamPage() {
         .catch(err => console.log("Akses kamera ditolak", err))
     }
     
-    // Cleanup: Matikan kamera saat ujian selesai/keluar
     return () => {
       if (videoRef.current && videoRef.current.srcObject) {
         const stream = videoRef.current.srcObject as MediaStream
@@ -152,9 +150,12 @@ export default function ExamPage() {
     if (!session || session.status !== 'active') return
     const startTime = new Date(session.started_at).getTime()
     const maxSeconds = examDuration * 60
+    
     const interval = setInterval(() => {
-      const diffInSeconds = Math.floor((new Date().getTime() - startTime) / 1000)
+      // PENGAMAN: Math.max(0, ...) mencegah angka minus jika jam HP siswa mundur
+      const diffInSeconds = Math.max(0, Math.floor((new Date().getTime() - startTime) / 1000))
       setTimeElapsed(diffInSeconds)
+      
       if (diffInSeconds >= maxSeconds) {
         clearInterval(interval)
         supabase.from('sessions').update({ status: 'finished', finished_at: new Date().toISOString(), duration_seconds: diffInSeconds }).eq('id', session.id).then(() => {
@@ -275,7 +276,7 @@ export default function ExamPage() {
     </main>
   )
 
-  // ===== RENDER HALAMAN SELESAI (DENGAN TOMBOL LOGOUT) =====
+  // ===== RENDER HALAMAN SELESAI (DENGAN TOMBOL LOGOUT YANG SUDAH DIPERBAIKI) =====
   if (session.status === 'finished') return (
     <main className="min-h-screen flex items-center justify-center bg-green-50 select-none">
       <div className="text-center p-8 bg-white rounded shadow max-w-md w-full border-4 border-green-500">
@@ -289,14 +290,9 @@ export default function ExamPage() {
           <p className="text-sm text-green-800 mb-2">Nilai Anda:</p>
           <p className="text-6xl font-bold text-green-700">{session.score !== null ? session.score : '...'}</p>
         </div>
+        
+        {/* TOMBOL LOGOUT SUDAH BERSIH, TIDAK ADA TAG DOBEL */}
         <button 
-          onClick={async () => {
-            await supabase.auth.signOut(); // Fungsi logout sungguhan untuk menghapus sesi token
-            router.push('/'); // Arahkan ke halaman login
-          }} 
-          className="bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded font-bold w-full transition"
-        >
-                  <button 
           onClick={async () => {
             // 1. Matikan kamera paksa
             if (videoRef.current && videoRef.current.srcObject) {
@@ -310,7 +306,6 @@ export default function ExamPage() {
           className="bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded font-bold w-full transition"
         >
           Logout & Kembali ke Login
-        </button>
         </button>
       </div>
     </main>
@@ -353,7 +348,7 @@ export default function ExamPage() {
           <div className="p-6 border rounded shadow-sm bg-white">
             <p className="font-medium text-lg mb-4">{currentIdx + 1}. {currentQ.question}</p>
             
-            {/* GAMBAR SOAL (Hanya di-render 1 kali) */}
+            {/* GAMBAR SOAL */}
             {currentQ.image_url && (
               <img 
                 src={currentQ.image_url} 
