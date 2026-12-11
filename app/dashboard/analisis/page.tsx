@@ -39,10 +39,6 @@ export default function AnalisisPembahasan() {
   const [schoolName, setSchoolName] = useState('')
   const [isGenerating, setIsGenerating] = useState<string | null>(null)
 
-  // State Debug
-  const [debugEmail, setDebugEmail] = useState('')
-  const [debugDbRole, setDebugDbRole] = useState('')
-
   // State Premium
   const [isPremiumLocked, setIsPremiumLocked] = useState(true)
   const [exams, setExams] = useState<Exam[]>([])
@@ -73,19 +69,12 @@ export default function AnalisisPembahasan() {
         const { data: { user } } = await supabase.auth.getUser()
         
         if (!user) {
-          setDebugEmail('Tidak ada user (Belum Login)')
           setLoading(false)
           return
         }
 
-        setDebugEmail(user.email || '')
-
         const { data: prof } = await supabase.from('profiles').select('sekolah, role').eq('id', user.id).maybeSingle()
         
-        let rawDbRole = prof ? String(prof.role) : 'Tidak ada di tabel profiles'
-        setDebugDbRole(rawDbRole)
-
-        // --- LOGIKA UTAMA PENENTUAN ROLE ---
         let userRole = ''
         
         if (prof && prof.role) {
@@ -93,7 +82,7 @@ export default function AnalisisPembahasan() {
           setSchoolName(prof.sekolah || '')
         }
 
-        // 🚨 PEMAKSAAN ADMIN MUTLAK: Jika emailnya admin@admin.com, paksa jadi admin!
+        // PEMAKSAAN ADMIN MUTLAK
         if (user.email?.trim().toLowerCase() === 'admin@admin.com') {
           userRole = 'admin'
           setSchoolName('Semua Sekolah')
@@ -101,7 +90,6 @@ export default function AnalisisPembahasan() {
 
         setRole(userRole)
 
-        // Ambil data analisis
         let query;
         if (userRole === 'pengawas' || userRole === 'guru') {
           query = supabase.from('analisis_per_sekolah').select('*').eq('sekolah', prof?.sekolah).order('nomor_soal')
@@ -234,11 +222,26 @@ export default function AnalisisPembahasan() {
     }
   }
 
+  // LOGIKA LAYAR TERKUNCI YANG LEBIH CERDAS
+  const renderLockedScreen = () => {
+    if (loading) return <p className="text-center py-10">Memuat data...</p>
+    if (role === '') return (
+      <div className="bg-red-50 border border-red-200 p-8 rounded-xl text-center mt-8">
+        <h2 className="text-xl font-bold text-red-700 mb-2">Anda Belum Login</h2>
+        <p className="text-red-600">Silakan login kembali menggunakan akun Admin untuk membuka fitur ini.</p>
+      </div>
+    )
+    return (
+      <div className="bg-gray-100 border-2 border-dashed border-gray-400 p-12 rounded-xl text-center mt-8 print:hidden">
+        <div className="text-6xl mb-4">🚧</div>
+        <h2 className="text-2xl font-bold text-gray-700 mb-2">Dalam Pengembangan</h2>
+        <p className="text-gray-500">Fitur Pembahasan sedang disiapkan oleh Admin.</p>
+      </div>
+    )
+  }
+
   return (
     <main className="flex flex-col min-h-screen bg-gray-50 print:bg-white">
-      
-     
-
       <div className="flex flex-col md:flex-row flex-1">
         {/* SIDEBAR KIRI */}
         <aside className="w-full md:w-64 bg-white border-r shadow-sm p-4 flex flex-col gap-2 md:sticky md:top-0 md:h-screen z-10 print:hidden">
@@ -310,7 +313,6 @@ export default function AnalisisPembahasan() {
                     <p className="text-gray-600">Silakan pilih dan unduh pembahasan soal untuk keperluan evaluasi pembelajaran.</p>
                   </div>
                   
-                  {/* TOMBOL KHUSUS SUPER ADMIN */}
                   {role === 'admin' && (
                     <button 
                       onClick={handleAdminDownloadAll}
@@ -322,12 +324,9 @@ export default function AnalisisPembahasan() {
                 </div>
               </div>
               
-              {(isPremiumLocked && role !== 'admin') ? (
-                <div className="bg-gray-100 border-2 border-dashed border-gray-400 p-12 rounded-xl text-center mt-8 print:hidden">
-                  <div className="text-6xl mb-4">🚧</div>
-                  <h2 className="text-2xl font-bold text-gray-700 mb-2">Dalam Pengembangan</h2>
-                  <p className="text-gray-500">Fitur Pembahasan sedang disiapkan.</p>
-                </div>
+              {/* TAMPILAN JIKA TERKUNCI ATAU BELUM LOGIN */}
+              {(role !== 'admin' && role !== 'pengawas' && role !== 'guru') ? (
+                renderLockedScreen()
               ) : (
                 <>
                   <div className="bg-purple-50 p-5 rounded-xl border border-purple-200 mb-8 shadow-sm flex flex-col md:flex-row items-center justify-between print:hidden">
@@ -342,7 +341,6 @@ export default function AnalisisPembahasan() {
 
                   {loadingQuestions ? <p className="text-center text-gray-500 py-10 print:hidden">Memuat data soal...</p> : realQuestions.length === 0 ? <p className="text-center text-gray-500 py-10 print:hidden">Belum ada soal di paket ini.</p> : (
                     <>
-                      {/* TAMPILAN KHUSUS ADMIN DOWNLOAD SEMUA */}
                       {showAdminDownload ? (
                         <div className="animate-fade-in">
                           <div className="bg-indigo-50 p-6 rounded-xl shadow-md border-2 border-indigo-500 text-center mb-8 print:hidden">
@@ -369,12 +367,11 @@ export default function AnalisisPembahasan() {
                         </div>
                       ) : (
                         <>
-                          {/* STEP 1: PREVIEW SOAL */}
                           {step === 1 && (
                             <div className="space-y-4 print:hidden">
                               <div className="bg-yellow-50 border-l-4 border-yellow-500 p-4 mb-6 rounded">
                                 <p className="font-bold text-yellow-800">{role === 'admin' ? 'Semua Soal (Mode Admin)' : 'Pratinjau 5 Soal Pertama'}</p>
-                                <p className="text-sm text-yellow-700">{role === 'admin' ? 'Anda dapat melihat dan meng-generate pembahasan untuk semua soal di sini. Scroll ke bawah untuk melihat semua soal.' : 'Untuk mendownload pembahasan soal nomor 6 dan seterusnya, silakan klik tombol di bawah.'}</p>
+                                <p className="text-sm text-yellow-700">{role === 'admin' ? 'Anda dapat melihat dan meng-generate pembahasan untuk semua soal di sini.' : 'Untuk mendownload pembahasan soal nomor 6 dan seterusnya, silakan klik tombol di bawah.'}</p>
                               </div>
                               
                               {(role === 'admin' ? realQuestions : previewQuestions).map((q) => (
@@ -421,11 +418,10 @@ export default function AnalisisPembahasan() {
                             </div>
                           )}
 
-                          {/* STEP 2: PILIH SOAL */}
                           {step === 2 && role !== 'admin' && (
                             <div className="bg-white p-8 rounded-xl shadow-md border text-center print:hidden">
                               <h2 className="text-2xl font-bold mb-2">Pilih Soal yang Ingin Didownload</h2>
-                              <p className="text-gray-600 mb-6">Pilih soal (nomor 6 dan seterusnya) untuk didownload pembahasannya.</p>
+                              <p className="text-gray-600 mb-6">Pilih soal untuk didownload pembahasannya.</p>
                               
                               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
                                 {premiumQuestions.map((q) => (
@@ -457,15 +453,14 @@ export default function AnalisisPembahasan() {
                             </div>
                           )}
 
-                          {/* STEP 3: HASIL DOWNLOAD */}
                           {step === 3 && role !== 'admin' && (
                             <div className="animate-fade-in">
                               <div className="bg-green-50 p-6 rounded-xl shadow-md border-2 border-green-500 text-center mb-8 print:hidden">
                                 <div className="text-4xl mb-2">✅</div>
                                 <h2 className="text-2xl font-bold text-green-700 mb-2">Berhasil!</h2>
-                                <p className="text-gray-600">Pembahasan siap. Jendela print akan terbuka otomatis. Pilih "Save as PDF" untuk menyimpannya.</p>
+                                <p className="text-gray-600">Pembahasan siap. Jendela print akan terbuka otomatis. Pilih "Save as PDF".</p>
                                 <button onClick={() => window.print()} className="mt-4 bg-green-600 text-white px-6 py-2 rounded font-bold">Buka Print Lagi</button>
-                                <button onClick={() => { setStep(1); setSelectedQuestions([]); }} className="mt-4 ml-2 bg-gray-500 text-white px-6 py-2 rounded font-bold print:hidden">Kembali ke Pratinjau</button>
+                                <button onClick={() => { setStep(1); setSelectedQuestions([]); }} className="mt-4 ml-2 bg-gray-500 text-white px-6 py-2 rounded font-bold print:hidden">Kembali</button>
                               </div>
 
                               <div className="space-y-4">
