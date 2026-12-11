@@ -237,10 +237,7 @@ export default function AnalisisPembahasan() {
   return (
     <main className="flex flex-col min-h-screen bg-gray-50 print:bg-white">
       
-      {/* 🚨 KOTAK DEBUG: HAPUS INI JIKA SUDAH BERHASIL 🚨 */}
-      <div className="bg-red-600 text-white p-3 text-sm text-center print:hidden font-mono">
-        <strong>DEBUG INFO:</strong> Email: {debugEmail || '...'} | DB Role: {debugDbRole || '...'} | Role Aplikasi: <strong className="text-yellow-300 text-lg">"{role}"</strong>
-      </div>
+     
 
       <div className="flex flex-col md:flex-row flex-1">
         {/* SIDEBAR KIRI */}
