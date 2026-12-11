@@ -7,51 +7,102 @@ const supabaseAdmin = createClient(
   { auth: { autoRefreshToken: false, persistSession: false } }
 )
 
+// FUNGSI KEAMANAN: Cek siapa yang memanggil API ini
+async function getCallerRole(request: Request): Promise<string | null> {
+  const authHeader = request.headers.get('Authorization') || ''
+  const token = authHeader.replace('Bearer ', '')
+  if (!token) return null
+  
+  const { data: { user }, error } = await supabaseAdmin.auth.getUser(token)
+  if (error || !user) return null
+  
+  const { data: prof } = await supabaseAdmin
+    .from('profiles').select('role').eq('id', user.id).single()
+  
+  return prof?.role ?? null
+}
+
 export async function POST(request: Request) {
   try {
+    const callerRole = await getCallerRole(request)
+    if (callerRole !== 'admin') {
+      return NextResponse.json(
+        { success: false, error: 'Akses ditolak: hanya Super Admin.' },
+        { status: 403 }
+      )
+    }
+
     const { users } = await request.json()
     let successCount = 0
-    let errorMessages: string[] = []
+    const errorMessages: string[] = []
 
     for (const user of users) {
-      const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({
+      const { error: createError } = await supabaseAdmin.auth.admin.createUser({
         email: user.email,
         password: user.password,
         email_confirm: true,
-        user_metadata: { full_name: user.full_name, sekolah: user.sekolah, role: user.role } // Set Role
+        user_metadata: { full_name: user.full_name, sekolah: user.sekolah, role: user.role }
       })
 
       if (createError) {
-        if (createError.message.includes('already registered') || createError.message.includes('already exists')) {
-           const { data: listData } = await supabaseAdmin.auth.admin.listUsers()
-           const existingUser = listData.users.find(u => u.email === user.email)
-           if (existingUser) {
-             await supabaseAdmin.auth.admin.updateUserById(existingUser.id, {
-               password: user.password,
-               email_confirm: true,
-               user_metadata: { full_name: user.full_name, sekolah: user.sekolah, role: user.role }
-             })
-             // Pastikan role di profil terupdate
-             await supabaseAdmin.from('profiles').update({ role: user.role, full_name: user.full_name, sekolah: user.sekolah }).eq('id', existingUser.id)
-             successCount++
-           } else { errorMessages.push(`Gagal update ${user.email}`) }
-        } else { errorMessages.push(createError.message) }
-      } else { successCount++ }
+        const msg = createError.message ?? ''
+        if (msg.includes('already registered') || msg.includes('already exists')) {
+          let allUsers: any[] = []
+          let page = 1
+          while (true) {
+            const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 1000 })
+            if (error || !data?.users?.length) break
+            allUsers = [...allUsers, ...data.users]
+            if (data.users.length < 1000) break
+            page++
+          }
+          const existingUser = allUsers.find(u => u.email === user.email)
+          if (existingUser) {
+            await supabaseAdmin.auth.admin.updateUserById(existingUser.id, {
+              password: user.password,
+              email_confirm: true,
+              user_metadata: { full_name: user.full_name, sekolah: user.sekolah, role: user.role }
+            })
+            await supabaseAdmin.from('profiles').update({
+              role: user.role, full_name: user.full_name, sekolah: user.sekolah
+            }).eq('id', existingUser.id)
+            successCount++
+          } else {
+            errorMessages.push(`Gagal update ${user.email}`)
+          }
+        } else {
+          errorMessages.push(msg)
+        }
+      } else {
+        successCount++
+      }
     }
     return NextResponse.json({ success: true, successCount, errors: errorMessages })
-  } catch (error: any) { return NextResponse.json({ success: false, error: error.message }, { status: 500 }) }
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+  }
 }
 
 export async function DELETE(request: Request) {
   try {
+    const callerRole = await getCallerRole(request)
+    if (callerRole !== 'admin') {
+      return NextResponse.json(
+        { success: false, error: 'Akses ditolak: hanya Super Admin.' },
+        { status: 403 }
+      )
+    }
+
     const { userId, type } = await request.json()
     if (type === 'reset') {
-       const { error } = await supabaseAdmin.from('sessions').delete().eq('user_id', userId)
-       if (error) throw error
+      const { error } = await supabaseAdmin.from('sessions').delete().eq('user_id', userId)
+      if (error) throw error
     } else {
-       const { error } = await supabaseAdmin.auth.admin.deleteUser(userId)
-       if (error) throw error
+      const { error } = await supabaseAdmin.auth.admin.deleteUser(userId)
+      if (error) throw error
     }
     return NextResponse.json({ success: true })
-  } catch (error: any) { return NextResponse.json({ success: false, error: error.message }, { status: 500 }) }
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+  }
 }

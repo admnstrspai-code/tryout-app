@@ -115,9 +115,19 @@ export default function AnalisisPembahasan() {
     setIsGenerating(q.id)
     
     try {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session?.access_token) {
+        alert('Sesi login habis. Silakan login ulang.')
+        setIsGenerating(null)
+        return
+      }
+
       const res = await fetch('/api/ai/pembahasan', { 
         method: 'POST', 
-        headers: { 'Content-Type': 'application/json' }, 
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}` 
+        }, 
         body: JSON.stringify({ 
           question_id: q.id, 
           force_regenerate: force
@@ -167,7 +177,6 @@ export default function AnalisisPembahasan() {
     setTimeout(() => { window.print() }, 500)
   }
 
-  // Fungsi Khusus Admin: Download Semua Pembahasan
   const handleAdminDownloadAll = () => {
     if (role !== 'admin') {
       alert('⚠️ Hanya Super Admin yang bisa mengakses fitur ini.')
@@ -323,15 +332,15 @@ export default function AnalisisPembahasan() {
                       </div>
                     ) : (
                       <>
-                        {/* STEP 1: PREVIEW 5 SOAL ASLI */}
+                        {/* STEP 1: PREVIEW SOAL (ADMIN BISA LIHAT SEMUA) */}
                         {step === 1 && (
                           <div className="space-y-4 print:hidden">
                             <div className="bg-yellow-50 border-l-4 border-yellow-500 p-4 mb-6 rounded">
-                              <p className="font-bold text-yellow-800">Pratinjau 5 Soal Pertama</p>
-                              <p className="text-sm text-yellow-700">Untuk mendownload pembahasan soal nomor 6 dan seterusnya, silakan klik tombol di bawah.</p>
+                              <p className="font-bold text-yellow-800">{role === 'admin' ? 'Semua Soal (Mode Admin)' : 'Pratinjau 5 Soal Pertama'}</p>
+                              <p className="text-sm text-yellow-700">{role === 'admin' ? 'Anda dapat melihat dan meng-generate pembahasan untuk semua soal di sini. Scroll ke bawah untuk melihat semua soal.' : 'Untuk mendownload pembahasan soal nomor 6 dan seterusnya, silakan klik tombol di bawah.'}</p>
                             </div>
                             
-                            {previewQuestions.map((q) => (
+                            {(role === 'admin' ? realQuestions : previewQuestions).map((q) => (
                               <div key={q.id} className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 hover:border-purple-300 transition">
                                 <p className="font-bold text-lg text-gray-800 mb-3">{q.number}. {q.question}</p>
                                 {q.image_url && <img src={q.image_url} alt={`Gambar ${q.number}`} className="max-w-full h-auto max-h-[300px] object-contain rounded-lg mb-4 mx-auto border" />}
@@ -366,14 +375,18 @@ export default function AnalisisPembahasan() {
                                 </div>
                               </div>
                             ))}
-                            <div className="text-right mt-8">
-                              <button onClick={() => setStep(2)} className="bg-purple-600 hover:bg-purple-700 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition">Lanjut Pilih Soal →</button>
-                            </div>
+                            
+                            {/* TOMBOL LANJUT HANYA MUNCUL UNTUK SELAIN ADMIN */}
+                            {role !== 'admin' && (
+                              <div className="text-right mt-8">
+                                <button onClick={() => setStep(2)} className="bg-purple-600 hover:bg-purple-700 text-white px-8 py-3 rounded-lg font-bold shadow-lg transition">Lanjut Pilih Soal →</button>
+                              </div>
+                            )}
                           </div>
                         )}
 
-                        {/* STEP 2: PILIH SOAL UNTUK DIDOWNLOAD */}
-                        {step === 2 && (
+                        {/* STEP 2: PILIH SOAL UNTUK DIDOWNLOAD (HANYA TAMPIL JIKA ROLE BUKAN ADMIN) */}
+                        {step === 2 && role !== 'admin' && (
                           <div className="bg-white p-8 rounded-xl shadow-md border text-center print:hidden">
                             <h2 className="text-2xl font-bold mb-2">Pilih Soal yang Ingin Didownload</h2>
                             <p className="text-gray-600 mb-6">Pilih soal (nomor 6 dan seterusnya) untuk didownload pembahasannya.</p>
@@ -408,8 +421,8 @@ export default function AnalisisPembahasan() {
                           </div>
                         )}
 
-                        {/* STEP 3: HASIL DOWNLOAD (UNTUK PRINT/SIMPAN PDF) */}
-                        {step === 3 && (
+                        {/* STEP 3: HASIL DOWNLOAD (HANYA UNTUK NON-ADMIN) */}
+                        {step === 3 && role !== 'admin' && (
                           <div className="animate-fade-in">
                             <div className="bg-green-50 p-6 rounded-xl shadow-md border-2 border-green-500 text-center mb-8 print:hidden">
                               <div className="text-4xl mb-2">✅</div>

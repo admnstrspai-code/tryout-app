@@ -188,7 +188,6 @@ export default function Dashboard() {
   const lockSoalActive = (lockMode === 'soal' || lockMode === 'both') && role === 'panitia'
   const lockSiswaActive = (lockMode === 'siswa' || lockMode === 'both') && role === 'panitia'
 
-  // LOGIKA FILTER SEKOLAH
   const filteredStats = schoolStats.filter(sch => {
     if (filterStatus === 'SEMUA') return true;
     const isTuntas = sch.selesai === sch.total && sch.total > 0;
@@ -199,13 +198,12 @@ export default function Dashboard() {
     return true;
   });
 
-  // LOGIKA PERINGKAT GLOBAL (LINTAS SEKOLAH)
-  const globalRanking = done
+  // PERBAIKAN 1: Gunakan [...done] agar tidak memutasi array asli
+  const globalRanking = [...done]
     .sort((a, b) => {
       if ((b.score ?? 0) !== (a.score ?? 0)) {
         return (b.score ?? 0) - (a.score ?? 0);
       }
-      // Jika nilai sama, urutkan berdasarkan nama abjad
       return (a.profiles?.full_name || '').localeCompare(b.profiles?.full_name || '');
     });
 
@@ -381,9 +379,6 @@ export default function Dashboard() {
         </section>
       )}
 
-      {/* ========================================================= */}
-      {/* PAPAN PERINGKAT GLOBAL (LINTAS SEKOLAH)                   */}
-      {/* ========================================================= */}
       {isPanitia && (
         <section className="mt-12 mb-10 bg-white rounded-xl shadow-sm border overflow-hidden">
           <div className="p-4 bg-gradient-to-r from-blue-600 to-indigo-600 border-b flex flex-col md:flex-row justify-between items-start md:items-center gap-2">
@@ -413,7 +408,8 @@ export default function Dashboard() {
                     <td className="p-3 font-medium text-gray-800">{r.profiles?.full_name}</td>
                     <td className="p-3 text-gray-600">{r.profiles?.sekolah}</td>
                     <td className="p-3 text-center">
-                      <span className={`px-3 py-1 rounded font-bold ${r.score && r.score >= 70 ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                      {/* PERBAIKAN 2: Ganti r.score && ... menjadi (r.score ?? 0) >= 70 */}
+                      <span className={`px-3 py-1 rounded font-bold ${(r.score ?? 0) >= 70 ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
                         {r.score ?? 0}
                       </span>
                     </td>
@@ -428,9 +424,6 @@ export default function Dashboard() {
         </section>
       )}
 
-      {/* ========================================================= */}
-      {/* STATISTIK SEKOLAH & REKAP NILAI TERPADU (SATU LAYAR)     */}
-      {/* ========================================================= */}
       {isPanitia && (
         <section className="mt-12 mb-10">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 border-b pb-2 gap-2">
@@ -457,7 +450,8 @@ export default function Dashboard() {
           </div>
           
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-start">
-            {filteredStats.map((sch, idx) => {
+            {/* PERBAIKAN 3: Hapus index, gunakan sch.nama sebagai key */}
+            {filteredStats.map((sch) => {
               let cardColor = 'bg-gray-50 border-gray-300'
               let badgeColor = 'bg-gray-200 text-gray-700'
               let statusText = 'Belum Mulai'
@@ -476,8 +470,7 @@ export default function Dashboard() {
               const siswaLulus = done.filter(r => r.profiles?.sekolah === sch.nama);
 
               return (
-                <div key={idx} className={`rounded-xl border-2 shadow-sm transition-all ${cardColor} flex flex-col`}>
-                  {/* KONTEN KARTU UTAMA */}
+                <div key={sch.nama} className={`rounded-xl border-2 shadow-sm transition-all ${cardColor} flex flex-col`}>
                   <div className="p-4">
                     <div className="flex justify-between items-start mb-3">
                       <h3 className="font-bold text-lg leading-tight flex-1 pr-2 text-gray-800">{sch.nama}</h3>
@@ -493,7 +486,6 @@ export default function Dashboard() {
                       <div className="flex justify-between"><span className="text-red-600 font-medium">⚠️ Pelanggaran</span><span className="font-bold">{sch.pelanggaran}</span></div>
                     </div>
 
-                    {/* TOMBOL AKSI (LIHAT NILAI & RESET) */}
                     <div className="flex flex-col gap-2">
                       {sch.selesai > 0 && (
                         <button 
@@ -516,7 +508,6 @@ export default function Dashboard() {
                     </div>
                   </div>
 
-                  {/* TABEL NILAI SISWA (MUNCUL SAAT DIKLIK) */}
                   {isExpanded && (
                     <div className="border-t-2 border-dashed border-blue-300 bg-white p-3 rounded-b-xl animate-fade-in">
                       <div className="max-h-60 overflow-y-auto">
@@ -525,7 +516,8 @@ export default function Dashboard() {
                             <tr><th className="p-2">Nama</th><th className="p-2 text-center">Nilai</th></tr>
                           </thead>
                           <tbody>
-                            {siswaLulus.sort((a,b) => (b.score || 0) - (a.score || 0)).map(s => (
+                            {/* PERBAIKAN 4: Gunakan [...siswaLulus] agar tidak memutasi array */}
+                            {[...siswaLulus].sort((a,b) => (b.score || 0) - (a.score || 0)).map(s => (
                               <tr key={s.id} className="border-b">
                                 <td className="p-2">{s.profiles?.full_name}</td>
                                 <td className="p-2 text-center font-bold text-blue-700">{s.score}</td>

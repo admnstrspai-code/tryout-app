@@ -8,7 +8,6 @@ import { useRouter } from 'next/navigation'
 type Soal = { id: string; number: number; question: string; option_a: string; option_b: string; option_c: string; option_d: string; correct_option: string; image_url?: string | null }
 type Exam = { id: string; title: string }
 
-// FUNGSI KOMPRESI GAMBAR OTOMATIS
 const compressImage = async (file: File): Promise<File> => {
   return new Promise((resolve) => {
     const reader = new FileReader()
@@ -41,10 +40,8 @@ export default function ManajemenSoal() {
   const [msg, setMsg] = useState('')
   const [activeTab, setActiveTab] = useState<'manual' | 'excel'>('manual')
   
-  // STATE ROLE UNTUK MEMBATASI TOMBOL
   const [role, setRole] = useState('')
 
-  // State Form
   const [editId, setEditId] = useState<string | null>(null)
   const [number, setNumber] = useState(1)
   const [question, setQuestion] = useState('')
@@ -60,11 +57,9 @@ export default function ManajemenSoal() {
 
   useEffect(() => {
     const fetchExamsAndRole = async () => {
-      // Fetch Exams
       const { data } = await supabase.from('exams').select('id, title').order('title')
       if (data && data.length > 0) { setExams(data); setSelectedExamId(data[0].id) }
       
-      // Fetch Role
       const { data: { user } } = await supabase.auth.getUser()
       if (user) {
         const { data: prof } = await supabase.from('profiles').select('role').eq('id', user.id).single()
@@ -93,7 +88,6 @@ export default function ManajemenSoal() {
 
     let finalImageUrl = imageUrl
 
-    // Upload gambar jika ada file baru
     if (imageFile) {
       setUploading(true)
       const compressed = await compressImage(imageFile)
@@ -148,20 +142,41 @@ export default function ManajemenSoal() {
     setExcelText(''); loadData(); setLoading(false)
   }
 
-  // GENERATE SEMUA PEMBAHASAN (AI Batch)
   const handleGenerateAllPembahasan = async () => {
-    // Validasi role sebagai pengaman tambahan
     if (role !== 'admin') return alert('Hanya Super Admin yang bisa generate massal.')
-    
     if (!confirm('Generate pembahasan AI untuk SEMUA soal di paket ini? Proses ini mungkin memakan waktu.')) return
+
+    // AMBIL TOKEN KEAMANAN
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session?.access_token) {
+      alert('Sesi login habis. Silakan login ulang.')
+      return
+    }
+
     setLoading(true); setMsg('Memproses AI... (jangan tutup halaman)')
     
+    let successCount = 0
+    let failCount = 0
+
     for (const q of questions) {
       try {
-        await fetch('/api/ai/pembahasan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question_id: q.id }) })
-      } catch (e) { console.error(e) }
+        const res = await fetch('/api/ai/pembahasan', { 
+          method: 'POST', 
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${session.access_token}` 
+          }, 
+          body: JSON.stringify({ question_id: q.id }) 
+        })
+        if (res.ok) successCount++
+        else failCount++
+      } catch (e) { 
+        console.error(e) 
+        failCount++
+      }
     }
-    setMsg('Semua pembahasan berhasil di-generate!')
+    
+    setMsg(`Selesai! ${successCount} berhasil, ${failCount} gagal.`)
     setLoading(false)
   }
 
@@ -196,7 +211,6 @@ export default function ManajemenSoal() {
           {exams.map(ex => <option key={ex.id} value={ex.id}>{ex.title}</option>)}
         </select>
         
-        {/* TOMBOL GENERATE HANYA UNTUK ADMIN (admin@admin.com) */}
         {role === 'admin' && (
           <button onClick={handleGenerateAllPembahasan} disabled={loading || questions.length === 0} className="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded font-bold text-sm disabled:opacity-50">
             ✨ Generate Semua Pembahasan

@@ -34,27 +34,60 @@ export default function ManajemenUser() {
   const handleImport = async () => {
     if (!text.trim()) return alert('Data kosong!')
     setLoading(true)
+
+    // AMBIL TOKEN KEAMANAN
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session?.access_token) {
+      alert('Sesi login habis. Silakan login ulang.')
+      setLoading(false)
+      return
+    }
+
     const lines = text.trim().split('\n')
     const payload = lines.map(line => {
       const [full_name, sekolah, email, password] = line.split(',').map(s => s.trim())
       return { full_name, sekolah, email, password, role: activeTab }
     }).filter(u => u.email && u.password)
 
-    const res = await fetch('/api/admin/create-users', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ users: payload })
-    })
-    const result = await res.json()
-    alert(result.success ? `Berhasil: ${result.successCount} akun.` : `Gagal: ${result.error}`)
-    setText(''); setLoading(false); loadData()
+    try {
+      const res = await fetch('/api/admin/create-users', {
+        method: 'POST', 
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}` 
+        }, 
+        body: JSON.stringify({ users: payload })
+      })
+      const result = await res.json()
+      alert(result.success ? `Berhasil: ${result.successCount} akun.` : `Gagal: ${result.error}`)
+      setText('')
+    } catch (err: any) {
+      alert('Error sistem: ' + err.message)
+    } finally {
+      setLoading(false)
+      loadData()
+    }
   }
 
   const handleDelete = async (id: string) => {
     if (!confirm('Hapus akun ini permanen? Siswa tidak akan bisa login lagi.')) return
     setLoading(true)
+
+    // AMBIL TOKEN KEAMANAN
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session?.access_token) {
+      alert('Sesi login habis. Silakan login ulang.')
+      setLoading(false)
+      return
+    }
+
     try {
       const res = await fetch('/api/admin/create-users', { 
         method: 'DELETE', 
-        headers: { 'Content-Type': 'application/json' }, 
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}` 
+        }, 
         body: JSON.stringify({ userId: id, type: 'hapus' }) 
       })
       const result = await res.json()
@@ -65,14 +98,12 @@ export default function ManajemenUser() {
     setLoading(false); loadData()
   }
 
-    const handleResetSession = async (userId: string) => {
+  const handleResetSession = async (userId: string) => {
     const hasSession = sessions.some(s => s.user_id === userId)
     if (!hasSession) return alert('Tidak bisa reset karena siswa belum melakukan ujian.')
     if (!confirm('Reset sesi ujian? Siswa harus mengerjakan dari awal.')) return
     
     setLoading(true)
-    
-    // HAPUS LANGSUNG DARI DATABASE
     const { error } = await supabase.from('sessions').delete().eq('user_id', userId)
     
     if (error) {
@@ -80,7 +111,6 @@ export default function ManajemenUser() {
     } else {
       alert('Sesi ujian berhasil direset.')
     }
-    
     setLoading(false); loadData()
   }
 
@@ -89,12 +119,10 @@ export default function ManajemenUser() {
     setEditId(null); loadData()
   }
 
-    // Fungsi untuk mengurutkan nama sekolah dengan angka (Natural Sort)
   const sortSchools = (a: string, b: string) => {
     return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
   }
 
-  // Membuat daftar sekolah unik dan mengurutkannya
   const uniqueSchools = Array.from(new Set(users.map(u => u.sekolah).filter(Boolean)))
   const daftarSekolah = ['SEMUA', ...uniqueSchools.sort(sortSchools)]
   const filteredUsers = filterSekolah === 'SEMUA' ? users : users.filter(u => u.sekolah === filterSekolah)
@@ -106,7 +134,6 @@ export default function ManajemenUser() {
         <button onClick={() => router.push('/dashboard')} className="bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded font-medium">← Kembali ke Dashboard</button>
       </div>
       
-      {/* PANDUAN TOMBOL */}
       <div className="bg-blue-50 border border-blue-200 p-4 rounded-lg mb-6 text-sm text-blue-900">
         <h3 className="font-bold mb-2">💡 Panduan Tombol Aksi:</h3>
         <ul className="list-disc pl-5 space-y-1">
@@ -128,7 +155,6 @@ export default function ManajemenUser() {
         </div>
       )}
 
-      {/* TABS MENU DENGAN JUMLAH TOTAL */}
       <div className="flex border-b mb-6">
         <button 
           onClick={() => { setActiveTab('siswa'); setFilterSekolah('SEMUA'); }} 
@@ -144,7 +170,6 @@ export default function ManajemenUser() {
         </button>
       </div>
 
-      {/* FORM IMPORT (DI ATAS TABEL) */}
       <div className="bg-gray-50 p-6 rounded-lg border mb-6 shadow-sm">
         <h2 className="font-bold text-lg mb-2">Import Massal {activeTab === 'siswa' ? 'Siswa' : 'Pengawas'}</h2>
         <p className="text-sm text-gray-600 mb-3">Format: <strong>Nama Lengkap, Sekolah, Email, Password</strong> (Pisahkan dengan koma).</p>
@@ -163,7 +188,6 @@ export default function ManajemenUser() {
         </button>
       </div>
 
-      {/* TABEL DATA (DI BAWAH FORM) */}
       <div>
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-3 gap-2">
           <h2 className="font-bold text-lg">Daftar {activeTab === 'siswa' ? 'Siswa' : 'Pengawas'} Terdaftar</h2>
@@ -234,7 +258,6 @@ export default function ManajemenUser() {
           </div>
         </div>
       </div>
-
     </main>
   )
 }

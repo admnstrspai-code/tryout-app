@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic'
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
+import { generateOptionOrders, displayToOriginal, DEFAULT_ORDER } from '@/lib/shuffle'
 
 type Q = { 
   id: string; 
@@ -15,20 +16,18 @@ type Q = {
   option_d: string;
   image_url?: string | null;
 }
-type S = { id: string; status: 'active'|'locked'|'finished'; exam_id: string; started_at: string; score: number | null }
+type S = { 
+  id: string; 
+  status: 'active'|'locked'|'finished'; 
+  exam_id: string; 
+  started_at: string; 
+  score: number | null;
+  option_orders?: Record<string, string[]> | null;
+}
 
 const LOCK_AFTER_MS = 30_000
 const POLL_ACTIVE_MS = 60_000
 const POLL_LOCKED_MS = 10_000
-
-const shuffleArray = (array: any[]) => {
-  const arr = [...array]
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]]
-  }
-  return arr
-}
 
 export default function ExamPage() {
   const router = useRouter()
@@ -52,7 +51,6 @@ export default function ExamPage() {
   const [showWelcome, setShowWelcome] = useState(true)
   const [examId, setExamId] = useState<string>('')
   const [isStarting, setIsStarting] = useState(false)
-  const [shuffledOptions, setShuffledOptions] = useState<string[]>([])
 
   const hideTimer = useRef<number | null>(null)
   const warnInterval = useRef<number | null>(null)
@@ -79,7 +77,7 @@ export default function ExamPage() {
       setExamId(exam.id)
 
       const { data: qs } = await supabase.from('questions_untuk_siswa').select('*').eq('exam_id', exam.id).order('number')
-      if (qs) setQuestions(shuffleArray(qs) as Q[])
+      if (qs) setQuestions(qs as Q[])
 
       const { data: sess } = await supabase.from('sessions').select('*').eq('user_id', user.id).eq('exam_id', exam.id).maybeSingle()
       
@@ -94,7 +92,7 @@ export default function ExamPage() {
     })()
   }, [router])
 
-  // 2. KAMERA PENGAWAS (Hanya Visual)
+  // 2. KAMERA PENGAWAS
   useEffect(() => {
     if (session?.status === 'active') {
       navigator.mediaDevices.getUserMedia({ video: true })
@@ -110,9 +108,8 @@ export default function ExamPage() {
     }
   }, [session?.status])
 
-  // 3. ACAK PILIHAN & BLOKIR KLIK KANAN
+  // 3. BLOKIR KLIK KANAN & COPY
   useEffect(() => {
-    setShuffledOptions(shuffleArray(['A', 'B', 'C', 'D']))
     const handleContextMenu = (e: MouseEvent) => e.preventDefault()
     const handleCopy = (e: ClipboardEvent) => e.preventDefault()
     document.addEventListener('contextmenu', handleContextMenu)
@@ -121,9 +118,9 @@ export default function ExamPage() {
       document.removeEventListener('contextmenu', handleContextMenu)
       document.removeEventListener('copy', handleCopy)
     }
-  }, [currentIdx, questions])
+  }, [])
 
-  // 4. MULAI UJIAN (Validasi Token)
+  // 4. MULAI UJIAN
   const handleStartExam = async () => {
     if (inputToken.toUpperCase() !== examToken.toUpperCase()) {
       return alert('Token Ujian Salah! Silakan tanya pengawas.')
@@ -135,9 +132,27 @@ export default function ExamPage() {
     } catch (err) {}
 
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return
+    if (!user) { setIsStarting(false); return }
 
-    const { data: newSess } = await supabase.from('sessions').insert({ user_id: user.id, exam_id: examId }).select().single()
+    // Generate urutan acak opsi per soal — DISIMPAN di session
+    const optionOrders = generateOptionOrders(questions.map(q => ({ id: q.id })))
+
+    const { data: newSess, error: insErr } = await supabase
+      .from('sessions')
+      .insert({ 
+        user_id: user.id, 
+        exam_id: examId,
+        option_orders: optionOrders,
+      })
+      .select()
+      .single()
+
+    if (insErr) {
+      alert('Gagal memulai ujian: ' + insErr.message)
+      setIsStarting(false)
+      return
+    }
+
     if (newSess) {
       setSession(newSess as S)
       setShowWelcome(false)
@@ -152,7 +167,6 @@ export default function ExamPage() {
     const maxSeconds = examDuration * 60
     
     const interval = setInterval(() => {
-      // PENGAMAN: Math.max(0, ...) mencegah angka minus jika jam HP siswa mundur
       const diffInSeconds = Math.max(0, Math.floor((new Date().getTime() - startTime) / 1000))
       setTimeElapsed(diffInSeconds)
       
@@ -204,10 +218,18 @@ export default function ExamPage() {
   }, [session])
 
   // 8. SIMPAN JAWABAN
-  const saveAnswer = useCallback(async (qid: string, choice: string) => {
+  const saveAnswer = useCallback(async (qid: string, displayLabel: string) => {
     if (!session) return
-    setAnswers(a => ({ ...a, [qid]: choice }))
-    await supabase.from('answers').upsert({ session_id: session.id, question_id: qid, choice, updated_at: new Date().toISOString() }, { onConflict: 'session_id,question_id' })
+    const order = session.option_orders?.[qid] ?? DEFAULT_ORDER
+    const originalLabel = displayToOriginal(displayLabel, order)
+    
+    setAnswers(a => ({ ...a, [qid]: originalLabel }))
+    await supabase.from('answers').upsert({ 
+      session_id: session.id, 
+      question_id: qid, 
+      choice: originalLabel, 
+      updated_at: new Date().toISOString() 
+    }, { onConflict: 'session_id,question_id' })
   }, [session])
 
   // 9. SUBMIT UJIAN
@@ -231,7 +253,7 @@ export default function ExamPage() {
     return `${Math.floor(remaining / 3600).toString().padStart(2, '0')}:${Math.floor((remaining % 3600) / 60).toString().padStart(2, '0')}:${(remaining % 60).toString().padStart(2, '0')}`
   }
 
-  // ===== RENDER HALAMAN INSTRUKSI =====
+  // ===== HALAMAN INSTRUKSI =====
   if (!session && showWelcome) return (
     <main className="min-h-screen bg-gray-100 flex items-center justify-center p-6 select-none">
       <div className="bg-white p-8 rounded-lg shadow-lg max-w-2xl w-full">
@@ -265,7 +287,7 @@ export default function ExamPage() {
 
   if (!session) return <p className="p-6">Memuat data soal…</p>
 
-  // ===== RENDER HALAMAN TERKUNCI =====
+  // ===== HALAMAN TERKUNCI =====
   if (session.status === 'locked') return (
     <main className="min-h-screen flex items-center justify-center bg-red-50 select-none">
       <div className="text-center p-8 bg-white rounded shadow max-w-md border-t-8 border-red-600">
@@ -276,7 +298,7 @@ export default function ExamPage() {
     </main>
   )
 
-  // ===== RENDER HALAMAN SELESAI (DENGAN TOMBOL LOGOUT YANG SUDAH DIPERBAIKI) =====
+  // ===== HALAMAN SELESAI =====
   if (session.status === 'finished') return (
     <main className="min-h-screen flex items-center justify-center bg-green-50 select-none">
       <div className="text-center p-8 bg-white rounded shadow max-w-md w-full border-4 border-green-500">
@@ -291,15 +313,12 @@ export default function ExamPage() {
           <p className="text-6xl font-bold text-green-700">{session.score !== null ? session.score : '...'}</p>
         </div>
         
-        {/* TOMBOL LOGOUT SUDAH BERSIH, TIDAK ADA TAG DOBEL */}
         <button 
           onClick={async () => {
-            // 1. Matikan kamera paksa
             if (videoRef.current && videoRef.current.srcObject) {
               const stream = videoRef.current.srcObject as MediaStream;
               stream.getTracks().forEach(track => track.stop());
             }
-            // 2. Logout dan kembali ke halaman login
             await supabase.auth.signOut(); 
             router.push('/'); 
           }} 
@@ -315,10 +334,11 @@ export default function ExamPage() {
   const timeRemainingSeconds = (examDuration * 60) - timeElapsed
   const isTimeUp = Math.floor(timeElapsed / 60) >= minimumMinutes
 
-  // ===== RENDER HALAMAN UJIAN SESUNGGUHNYA =====
+  const currentOrder = session.option_orders?.[currentQ?.id ?? ''] ?? DEFAULT_ORDER
+
+  // ===== HALAMAN UJIAN =====
   return (
     <main className="p-6 max-w-5xl mx-auto flex flex-col md:flex-row gap-6 select-none">
-      {/* KAMERA PENGAWAS (Floating di kiri atas) */}
       <div className="fixed top-4 left-4 z-50 border-4 border-red-600 rounded-lg overflow-hidden shadow-2xl bg-black w-32 h-24 md:w-40 md:h-32">
         <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover opacity-80" />
         <div className="absolute bottom-0 w-full bg-red-600 text-white text-[10px] text-center font-bold py-1">🔴 MEREKAM</div>
@@ -348,7 +368,6 @@ export default function ExamPage() {
           <div className="p-6 border rounded shadow-sm bg-white">
             <p className="font-medium text-lg mb-4">{currentIdx + 1}. {currentQ.question}</p>
             
-            {/* GAMBAR SOAL */}
             {currentQ.image_url && (
               <img 
                 src={currentQ.image_url} 
@@ -358,12 +377,28 @@ export default function ExamPage() {
             )}
 
             <div className="space-y-3">
-              {shuffledOptions.map(opt => (
-                <label key={opt} className={`block p-3 border rounded cursor-pointer transition ${answers[currentQ.id] === opt ? 'bg-blue-50 border-blue-500' : 'hover:bg-gray-50'}`}>
-                  <input type="radio" name={currentQ.id} checked={answers[currentQ.id]===opt} onChange={()=>saveAnswer(currentQ.id, opt)} className="mr-3"/>
-                  <span>{currentQ['option_'+opt.toLowerCase() as 'option_a'|'option_b'|'option_c'|'option_d']}</span>
-                </label>
-              ))}
+              {(['A', 'B', 'C', 'D'] as const).map(displayLabel => {
+                const originalLabel = displayToOriginal(displayLabel, currentOrder)
+                const text = currentQ[`option_${originalLabel.toLowerCase()}` as 'option_a'|'option_b'|'option_c'|'option_d']
+                const isChecked = answers[currentQ.id] === originalLabel
+                
+                return (
+                  <label 
+                    key={displayLabel} 
+                    className={`block p-3 border rounded cursor-pointer transition ${isChecked ? 'bg-blue-50 border-blue-500' : 'hover:bg-gray-50'}`}
+                  >
+                    <input 
+                      type="radio" 
+                      name={currentQ.id} 
+                      checked={isChecked} 
+                      onChange={() => saveAnswer(currentQ.id, displayLabel)} 
+                      className="mr-3"
+                    />
+                    {/* BAGIAN INI YANG DIUBAH: Huruf A/B/C/D dihilangkan */}
+                    <span>{text}</span>
+                  </label>
+                )
+              })}
             </div>
             <div className="mt-6 flex justify-between">
               <button onClick={() => setCurrentIdx(i => Math.max(0, i - 1))} disabled={currentIdx === 0} className="bg-gray-300 px-4 py-2 rounded disabled:opacity-50 font-medium">← Sebelumnya</button>
