@@ -121,7 +121,7 @@ export default function ManajemenUser() {
     reader.readAsBinaryString(file)
   }
 
-  const handleDelete = async (id: string) => {
+    const handleDelete = async (id: string) => {
     if (!confirm('Hapus akun ini permanen? Siswa tidak akan bisa login lagi.')) return
     setLoading(true)
 
@@ -141,7 +141,16 @@ export default function ManajemenUser() {
         }, 
         body: JSON.stringify({ userId: id, type: 'hapus' }) 
       })
-      const result = await res.json()
+      
+      // Mengantisipasi jika server mengembalikan respon kosong / error HTML
+      const text = await res.text()
+      let result;
+      try {
+        result = JSON.parse(text)
+      } catch (e) {
+        throw new Error(`Server merespons dengan format salah (HTTP ${res.status}).`)
+      }
+
       alert(result.success ? 'Akun berhasil dihapus permanen.' : `Gagal hapus: ${result.error}`)
     } catch (err: any) {
       alert('Error sistem: ' + err.message)
