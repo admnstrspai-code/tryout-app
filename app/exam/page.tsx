@@ -41,7 +41,7 @@ export default function ExamPage() {
   const [studentSchool, setStudentSchool] = useState('')
 
   const [timeElapsed, setTimeElapsed] = useState(0)
-  const [examDuration, setExamDuration] = useState(120)
+  const [examDuration, setExamDuration] = useState(110)
   const [minimumMinutes, setMinimumMinutes] = useState(60)
   const [examToken, setExamToken] = useState('')
   const [inputToken, setInputToken] = useState('')
@@ -77,12 +77,17 @@ export default function ExamPage() {
         setStudentSchool(prof.sekolah)
       }
 
-      // ... (sisa kode di bawahnya biarkan sama) ...
-
       const { data: exam } = await supabase.from('exams').select('*').eq('is_open', true).limit(1).single()
       if (!exam) return alert('Tidak ada ujian aktif')
       
-      if (exam.duration_minutes) setExamDuration(exam.duration_minutes)
+      // --- PENGAMAN DURASI (Maksimal 110 menit) ---
+      if (exam.duration_minutes && exam.duration_minutes > 0) {
+        setExamDuration(exam.duration_minutes > 110 ? 110 : exam.duration_minutes)
+      } else {
+        setExamDuration(110)
+      }
+      // ---------------------------------------------
+
       if (exam.minimum_minutes !== undefined) setMinimumMinutes(exam.minimum_minutes)
       if (exam.token) setExamToken(exam.token)
       setExamId(exam.id)
@@ -191,7 +196,7 @@ export default function ExamPage() {
     return () => clearInterval(interval)
   }, [session, examDuration])
 
-  // 6. DETEKSI PINDAH TAB (VERSI PERBAIKAN)
+  // 6. DETEKSI PINDAH TAB (VERSI PERBAIKAN ANDA)
   useEffect(() => {
     if (!session || session.status !== 'active') return
     
@@ -434,7 +439,7 @@ export default function ExamPage() {
                       onChange={() => saveAnswer(currentQ.id, displayLabel)} 
                       className="mr-3"
                     />
-                    {/* BAGIAN INI YANG DIUBAH: Huruf A/B/C/D dihilangkan */}
+                    {/* Tampilan pilihan tanpa huruf A/B/C/D */}
                     <span>{text}</span>
                   </label>
                 )
