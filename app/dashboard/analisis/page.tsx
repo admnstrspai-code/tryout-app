@@ -57,39 +57,63 @@ export default function AnalisisPembahasan() {
   useEffect(() => {
     const initData = async () => {
       try {
+        // 1. Cek settings
         const { data: sett } = await supabase.from('settings').select('is_premium_locked').eq('id', 1).single()
         if (sett) setIsPremiumLocked(sett.is_premium_locked)
 
+        // 2. Ambil daftar ujian
         const { data: eData } = await supabase.from('exams').select('id, title').order('title')
         if (eData && eData.length > 0) {
           setExams(eData)
           setSelectedExam(eData[0].id)
         }
 
+        // 3. Cek Sesi Login
         const { data: { user } } = await supabase.auth.getUser()
         if (!user) {
-          setLoading(false) // Perbaikan: Matikan loading jika tidak ada user
+          setLoading(false)
           return
         }
 
-        const { data: prof } = await supabase.from('profiles').select('sekolah, role').eq('id', user.id).single()
-        if (!prof) {
-          setLoading(false) // Perbaikan: Matikan loading jika profil tidak ditemukan
-          return
+        // 4. Ambil Profil (Gunakan maybeSingle agar tidak crash jika data kosong)
+        const { data: prof, error: profError } = await supabase
+          .from('profiles')
+          .select('sekolah, role')
+          .eq('id', user.id)
+          .maybeSingle()
+
+        if (profError) {
+          console.error("Gagal mengambil profil:", profError.message)
         }
+
+        let userRole = ''
         
-        setRole(prof.role)
-        setSchoolName(prof.sekolah || '')
+        if (prof) {
+          // Ubah ke huruf kecil semua untuk berjaga-jaga jika di database tertulis "Admin"
+          userRole = prof.role?.toLowerCase() || ''
+          setSchoolName(prof.sekolah || '')
+        } else {
+          // 🚨 PENGGAMAN KHUSUS ADMIN 🚨
+          // Jika profil tidak ketemu di database, tapi emailnya admin@admin.com, paksa jadi admin
+          if (user.email === 'admin@admin.com') {
+            userRole = 'admin'
+            setSchoolName('Semua Sekolah')
+          }
+        }
 
+        setRole(userRole)
+
+        // 5. Ambil data analisis berdasarkan role
         let query;
-        if (prof.role === 'pengawas' || prof.role === 'guru') {
-          query = supabase.from('analisis_per_sekolah').select('*').eq('sekolah', prof.sekolah).order('nomor_soal')
+        if (userRole === 'pengawas' || userRole === 'guru') {
+          query = supabase.from('analisis_per_sekolah').select('*').eq('sekolah', prof?.sekolah).order('nomor_soal')
         } else {
           query = supabase.from('analisis_butir_soal').select('*').order('nomor_soal')
         }
         
         const { data: aData } = await query
         if (aData) setData(aData)
+
       } catch (err) {
         console.error(err)
       } finally {
