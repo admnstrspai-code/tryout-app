@@ -62,11 +62,22 @@ export default function ExamPage() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return router.push('/')
 
-      const { data: prof } = await supabase.from('profiles').select('full_name, sekolah').eq('id', user.id).single()
+      // AMBIL PROFIL & CEK ROLE
+      const { data: prof } = await supabase.from('profiles').select('full_name, sekolah, role').eq('id', user.id).single()
+      
+      // JIKA BUKAN SISWA, TENDANG KE DASHBOARD
+      if (prof && prof.role !== 'siswa') {
+        alert('Anda login sebagai Pengawas/Admin. Anda tidak bisa mengikuti ujian.')
+        router.push('/dashboard')
+        return // Hentikan eksekusi
+      }
+
       if (prof) {
         setStudentName(prof.full_name)
         setStudentSchool(prof.sekolah)
       }
+
+      // ... (sisa kode di bawahnya biarkan sama) ...
 
       const { data: exam } = await supabase.from('exams').select('*').eq('is_open', true).limit(1).single()
       if (!exam) return alert('Tidak ada ujian aktif')
@@ -180,28 +191,57 @@ export default function ExamPage() {
     return () => clearInterval(interval)
   }, [session, examDuration])
 
-  // 6. DETEKSI PINDAH TAB
+  // 6. DETEKSI PINDAH TAB (VERSI PERBAIKAN)
   useEffect(() => {
     if (!session || session.status !== 'active') return
-    const onVis = () => {
+    
+    let hiddenTime: number | null = null;
+
+    const onVis = async () => {
       if (document.hidden) {
+        // Saat siswa meninggalkan halaman
+        hiddenTime = Date.now()
         setShowWarning(true)
         setWarnLeft(30)
-        const start = Date.now()
+        
+        // Timer untuk update angka di layar
         warnInterval.current = window.setInterval(() => {
-          setWarnLeft(Math.max(0, 30 - Math.floor((Date.now()-start)/1000)))
+          if (hiddenTime) {
+            const elapsed = Math.floor((Date.now() - hiddenTime) / 1000)
+            setWarnLeft(Math.max(0, 30 - elapsed))
+          }
         }, 500)
+        
+        // Timer 30 detik untuk mengunci
         hideTimer.current = window.setTimeout(async () => {
           const { data } = await supabase.rpc('lock_my_session', { p_session_id: session.id })
-          if (data === 'locked') setSession(s => s ? { ...s, status: 'locked' } : s)
+          if (data === 'locked') {
+            setSession(s => s ? { ...s, status: 'locked' } : s)
+          }
+          // PENTING: Paksa sembunyikan peringatan agar layar merah "Terkunci" muncul
+          setShowWarning(false) 
           if (warnInterval.current) clearInterval(warnInterval.current)
         }, LOCK_AFTER_MS)
+        
       } else {
+        // Saat siswa kembali ke halaman
+        if (hiddenTime) {
+          const elapsed = Math.floor((Date.now() - hiddenTime) / 1000)
+          // Jika sudah lewat 30 detik, panggil RPC secara manual (jaga-jaga jika timeout tertunda)
+          if (elapsed >= 30) {
+             await supabase.rpc('lock_my_session', { p_session_id: session.id })
+             setSession(s => s ? { ...s, status: 'locked' } : s)
+          }
+        }
+        
+        // Bersihkan semua timer dan sembunyikan peringatan
         if (hideTimer.current) clearTimeout(hideTimer.current)
         if (warnInterval.current) clearInterval(warnInterval.current)
         setShowWarning(false)
+        hiddenTime = null
       }
     }
+    
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [session])

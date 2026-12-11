@@ -1,7 +1,7 @@
 'use client'
 export const dynamic = 'force-dynamic'
 
-import { useState } from 'react'
+import React, { useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 
@@ -12,21 +12,30 @@ export default function Home() {
   const [showPassword, setShowPassword] = useState(false) // State untuk intip password
   const router = useRouter()
 
-  async function submit(e: any) {
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setMsg('')
     
-    const { error } = await supabase.auth.signInWithPassword({ email, password: pass })
+    // 1. Proses Login dan LANGSUNG ambil data user dari respons (authData)
+    const { data: authData, error } = await supabase.auth.signInWithPassword({ email, password: pass })
+    
     if (error) return setMsg(error.message)
+    if (!authData.user) return setMsg('Gagal mendapatkan data user.')
+
+    // 2. Ambil role HANYA berdasarkan user yang BARU SAJA login
+    const { data: prof } = await supabase.from('profiles').select('role').eq('id', authData.user.id).single()
     
-    const { data: { user } } = await supabase.auth.getUser()
-    const { data: prof } = await supabase.from('profiles').select('role').eq('id', user!.id).single()
-    
-    if (prof?.role && prof.role !== 'siswa') {
+    // 3. Arahkan ke halaman yang sesuai berdasarkan role
+    if (prof?.role === 'admin') {
       router.push('/dashboard')
+    } else if (prof?.role === 'pengawas') {
+      router.push('/dashboard/pengawas') // Pengawas langsung ke halaman monitor
     } else {
-      router.push('/exam')
+      router.push('/exam') // Siswa ke halaman ujian
     }
+
+    // 4. Segarkan router agar state di Next.js langsung terupdate
+    router.refresh()
   }
 
   return (
