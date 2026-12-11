@@ -22,13 +22,9 @@ export default function LogDownload() {
 
   useEffect(() => {
     const fetchData = async () => {
-      // 1. Cek siapa yang sedang login
       const { data: { user } } = await supabase.auth.getUser()
-      if (user && user.email) {
-        setUserEmail(user.email)
-      }
+      if (user && user.email) setUserEmail(user.email)
 
-      // 2. Ambil data log download
       const { data } = await supabase
         .from('download_logs')
         .select('id, created_at, sekolah, total_soal, profiles(full_name), exams(title)')
@@ -40,20 +36,34 @@ export default function LogDownload() {
     fetchData()
   }, [])
 
-  // Fungsi untuk menghapus log satu per satu
   const handleDelete = async (id: string) => {
-    if (!confirm('Apakah Anda yakin ingin menghapus data log ini? Tindakan ini tidak dapat dibatalkan.')) return
+    if (!confirm('Apakah Anda yakin ingin menghapus data log ini?')) return
     
-    const { error } = await supabase
-      .from('download_logs')
-      .delete()
-      .eq('id', id)
+    try {
+      // Ambil token login untuk dikirim ke API
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) return alert('Sesi login habis.')
 
-    if (error) {
-      alert('Gagal menghapus log: ' + error.message)
-    } else {
-      // Hapus dari tampilan tanpa perlu me-refresh halaman
-      setLogs(prevLogs => prevLogs.filter(log => log.id !== id))
+      // Panggil API Backend yang baru kita buat
+      const res = await fetch('/api/admin/delete-log', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`
+        },
+        body: JSON.stringify({ id })
+      })
+
+      const result = await res.json()
+
+      if (res.ok) {
+        // Hapus dari tampilan jika sukses
+        setLogs(prevLogs => prevLogs.filter(log => log.id !== id))
+      } else {
+        alert('Gagal menghapus: ' + result.error)
+      }
+    } catch (err: any) {
+      alert('Error sistem: ' + err.message)
     }
   }
 
@@ -102,12 +112,10 @@ export default function LogDownload() {
                     <td className="p-4">{log.exams?.title || '-'}</td>
                     <td className="p-4 text-center font-bold text-lg">{log.total_soal}</td>
                     <td className="p-4 text-center">
-                      {/* Hanya tampilkan tombol hapus jika email adalah admin@admin.com */}
                       {userEmail === 'admin@admin.com' ? (
                         <button 
                           onClick={() => handleDelete(log.id)}
                           className="text-red-600 hover:text-red-800 bg-red-50 hover:bg-red-100 border border-red-200 px-3 py-1.5 rounded text-xs font-bold transition"
-                          title="Hapus Log"
                         >
                           Hapus
                         </button>
