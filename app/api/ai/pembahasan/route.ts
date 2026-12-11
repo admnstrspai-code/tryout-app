@@ -2,16 +2,11 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { GoogleGenAI } from '@google/genai'
 
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
-
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' })
 const MAX_MATERI_CHARS = 200000
 
 // FUNGSI KEAMANAN: Cek siapa yang memanggil API ini
-async function getCallerRole(request: Request): Promise<string | null> {
+// (Tambahkan parameter supabaseAdmin agar bisa digunakan di dalam fungsi ini)
+async function getCallerRole(request: Request, supabaseAdmin: any): Promise<string | null> {
   const authHeader = request.headers.get('Authorization') || ''
   const token = authHeader.replace('Bearer ', '')
   if (!token) return null
@@ -27,8 +22,17 @@ async function getCallerRole(request: Request): Promise<string | null> {
 
 export async function POST(request: Request) {
   try {
-    // 1. Cek Keamanan (Hanya Admin/Guru/Pengawas)
-    const callerRole = await getCallerRole(request)
+    // ✅ 1. PINDAHKAN INISIALISASI KE DALAM FUNGSI POST
+    const supabaseAdmin = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!
+    )
+
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' })
+
+    // 2. Cek Keamanan (Hanya Admin/Guru/Pengawas)
+    // Panggil getCallerRole dengan menyertakan supabaseAdmin
+    const callerRole = await getCallerRole(request, supabaseAdmin)
     const allowedRoles = ['admin', 'panitia', 'pengawas', 'guru']
     if (!callerRole || !allowedRoles.includes(callerRole)) {
       return NextResponse.json(
@@ -42,14 +46,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'question_id kosong' }, { status: 400 })
     }
 
-    // 2. Cek cache
+    // 3. Cek cache
     if (!force_regenerate) {
       const { data: existing } = await supabaseAdmin
         .from('pembahasan').select('text').eq('question_id', question_id).maybeSingle()
       if (existing) return NextResponse.json({ success: true, text: existing.text, source: 'cache' })
     }
 
-    // 3. Ambil soal
+    // 4. Ambil soal
     const { data: q, error: qError } = await supabaseAdmin
       .from('questions')
       .select('question, option_a, option_b, option_c, option_d, correct_option')
@@ -63,7 +67,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: `Soal ID ${question_id} tidak ditemukan.` }, { status: 404 })
     }
 
-    // 4. Ambil settings
+    // 5. Ambil settings
     const { data: sett } = await supabaseAdmin
       .from('settings').select('ai_mode, materi_content').eq('id', 1).single()
     const aiMode = sett?.ai_mode || 'default'
@@ -72,7 +76,7 @@ export async function POST(request: Request) {
       materiContent = materiContent.substring(0, MAX_MATERI_CHARS) + '\n\n[...materi dipotong...]'
     }
 
-    // 5. Build Prompt
+    // 6. Build Prompt
     const baseSoalInfo = `Soal: ${q.question}\nA. ${q.option_a}\nB. ${q.option_b}\nC. ${q.option_c}\nD. ${q.option_d}\nKunci Jawaban: ${q.correct_option}`
     const baseInstruction = `Kamu adalah guru PAI SD. Jelaskan pembahasan menggunakan bahasa sederhana untuk anak usia 7-12 tahun sepanjang 2 paragraf. Gunakan konsep materi PAI Kelas 1-6 SD. Dilarang menggunakan istilah SMP/SMA. Penjelasan harus singkat dan langsung ke inti.`
 
@@ -86,9 +90,9 @@ export async function POST(request: Request) {
       prompt = `${baseInstruction}\n${baseSoalInfo}\n\nJelaskan mengapa jawaban ${q.correct_option} benar dengan bahasa anak SD.`
     }
 
-    // 6. Panggil AI
+    // 7. Panggil AI
     const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
+      model: 'gemini-3.8-flash', // Catatan: Pastikan nama model ini valid di API Google Gemini Anda
       contents: prompt,
     })
 
@@ -97,7 +101,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'AI tidak menghasilkan teks. Coba lagi.' }, { status: 502 })
     }
 
-    // 7. Simpan cache
+    // 8. Simpan cache
     const { error: cacheError } = await supabaseAdmin.from('pembahasan').upsert(
       { question_id, text }, { onConflict: 'question_id' }
     )
