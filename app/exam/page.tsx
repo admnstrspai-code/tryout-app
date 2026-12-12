@@ -200,7 +200,7 @@ export default function ExamPage() {
     return () => clearInterval(interval)
   }, [session, examDuration])
 
-  // 6. DETEKSI PINDAH TAB (VERSI PERBAIKAN ANDA)
+  // 6. DETEKSI PINDAH TAB
   useEffect(() => {
     if (!session || session.status !== 'active') return
     
@@ -208,12 +208,10 @@ export default function ExamPage() {
 
     const onVis = async () => {
       if (document.hidden) {
-        // Saat siswa meninggalkan halaman
         hiddenTime = Date.now()
         setShowWarning(true)
         setWarnLeft(30)
         
-        // Timer untuk update angka di layar
         warnInterval.current = window.setInterval(() => {
           if (hiddenTime) {
             const elapsed = Math.floor((Date.now() - hiddenTime) / 1000)
@@ -221,29 +219,24 @@ export default function ExamPage() {
           }
         }, 500)
         
-        // Timer 30 detik untuk mengunci
         hideTimer.current = window.setTimeout(async () => {
           const { data } = await supabase.rpc('lock_my_session', { p_session_id: session.id })
           if (data === 'locked') {
             setSession(s => s ? { ...s, status: 'locked' } : s)
           }
-          // PENTING: Paksa sembunyikan peringatan agar layar merah "Terkunci" muncul
           setShowWarning(false) 
           if (warnInterval.current) clearInterval(warnInterval.current)
         }, LOCK_AFTER_MS)
         
       } else {
-        // Saat siswa kembali ke halaman
         if (hiddenTime) {
           const elapsed = Math.floor((Date.now() - hiddenTime) / 1000)
-          // Jika sudah lewat 30 detik, panggil RPC secara manual (jaga-jaga jika timeout tertunda)
           if (elapsed >= 30) {
              await supabase.rpc('lock_my_session', { p_session_id: session.id })
              setSession(s => s ? { ...s, status: 'locked' } : s)
           }
         }
         
-        // Bersihkan semua timer dan sembunyikan peringatan
         if (hideTimer.current) clearTimeout(hideTimer.current)
         if (warnInterval.current) clearInterval(warnInterval.current)
         setShowWarning(false)
@@ -281,16 +274,38 @@ export default function ExamPage() {
     }, { onConflict: 'session_id,question_id' })
   }, [session])
 
-  // 9. SUBMIT UJIAN
+  // 9. SUBMIT UJIAN (VERSI PERBAIKAN ANTI-RACE CONDITION)
   const handleSubmit = async () => {
     if (!session) return
     if (Math.floor(timeElapsed / 60) < minimumMinutes) return alert(`Minimal pengerjaan adalah ${minimumMinutes} menit.`)
     if (Object.keys(answers).length < questions.length) return alert(`Masih ada soal yang belum dijawab!`)
     if (!confirm('Yakin ingin mengumpulkan?')) return
+    
     setIsSubmitting(true)
-    const { error } = await supabase.from('sessions').update({ status: 'finished', finished_at: new Date().toISOString(), duration_seconds: timeElapsed }).eq('id', session.id)
-    if (error) { alert(error.message); setIsSubmitting(false) } 
-    else {
+
+    // KUNCI PERBAIKAN: Sinkronisasi paksa semua jawaban ke database sebelum dinilai
+    const syncAnswers = Object.entries(answers).map(([qid, choice]) => ({
+      session_id: session.id,
+      question_id: qid,
+      choice: choice,
+      updated_at: new Date().toISOString()
+    }))
+
+    if (syncAnswers.length > 0) {
+      await supabase.from('answers').upsert(syncAnswers, { onConflict: 'session_id,question_id' })
+    }
+
+    // Baru setelah semua jawaban 100% masuk database, kita ubah status jadi 'finished'
+    const { error } = await supabase.from('sessions').update({ 
+      status: 'finished', 
+      finished_at: new Date().toISOString(), 
+      duration_seconds: timeElapsed 
+    }).eq('id', session.id)
+
+    if (error) { 
+      alert(error.message)
+      setIsSubmitting(false) 
+    } else {
       const { data: updatedSess } = await supabase.from('sessions').select('*').eq('id', session.id).single()
       if (updatedSess) setSession(updatedSess as S)
       if (document.fullscreenElement) document.exitFullscreen()
