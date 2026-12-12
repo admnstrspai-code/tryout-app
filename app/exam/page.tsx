@@ -14,6 +14,10 @@ type Q = {
   option_b: string; 
   option_c: string; 
   option_d: string;
+  option_image_a?: string | null;
+  option_image_b?: string | null;
+  option_image_c?: string | null;
+  option_image_d?: string | null;
   image_url?: string | null;
 }
 type S = { 
@@ -425,6 +429,8 @@ export default function ExamPage() {
               {(['A', 'B', 'C', 'D'] as const).map(displayLabel => {
                 const originalLabel = displayToOriginal(displayLabel, currentOrder)
                 const text = currentQ[`option_${originalLabel.toLowerCase()}` as 'option_a'|'option_b'|'option_c'|'option_d']
+                const imageKey = `option_image_${originalLabel.toLowerCase()}` as keyof Q
+                const imageUrl = currentQ[imageKey] as string | null | undefined
                 const isChecked = answers[currentQ.id] === originalLabel
                 
                 return (
@@ -432,15 +438,25 @@ export default function ExamPage() {
                     key={displayLabel} 
                     className={`block p-3 border rounded cursor-pointer transition ${isChecked ? 'bg-blue-50 border-blue-500' : 'hover:bg-gray-50'}`}
                   >
-                    <input 
-                      type="radio" 
-                      name={currentQ.id} 
-                      checked={isChecked} 
-                      onChange={() => saveAnswer(currentQ.id, displayLabel)} 
-                      className="mr-3"
-                    />
-                    {/* Tampilan pilihan tanpa huruf A/B/C/D */}
-                    <span>{text}</span>
+                    <div className="flex items-start">
+                      <input 
+                        type="radio" 
+                        name={currentQ.id} 
+                        checked={isChecked} 
+                        onChange={() => saveAnswer(currentQ.id, displayLabel)} 
+                        className="mr-3 mt-1"
+                      />
+                      <div className="flex flex-col">
+                        {text && <span>{text}</span>}
+                        {imageUrl && (
+                          <img 
+                            src={imageUrl} 
+                            alt={`Pilihan ${displayLabel}`} 
+                            className="max-h-32 object-contain rounded border mt-1" 
+                          />
+                        )}
+                      </div>
+                    </div>
                   </label>
                 )
               })}
