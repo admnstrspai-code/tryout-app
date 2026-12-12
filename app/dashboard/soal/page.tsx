@@ -261,7 +261,7 @@ export default function ManajemenSoal() {
   }
 
   return (
-    <main className="p-6 max-w-5xl mx-auto">
+    <main className="p-3 md:p-6 max-w-5xl mx-auto">
       <div className="flex justify-between items-center mb-4">
         <h1 className="text-2xl font-bold">Manajemen Soal</h1>
         <button onClick={() => router.push('/dashboard')} className="bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded font-medium">← Kembali</button>
@@ -290,7 +290,7 @@ export default function ManajemenSoal() {
       {activeTab === 'manual' && (
         <form onSubmit={handleSaveManual} className="bg-white p-6 rounded-lg border space-y-4 mb-8">
           <h2 className="font-bold border-b pb-2">{editId ? '✏️ Edit Soal' : '➕ Tambah Soal'}</h2>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div><label className="text-sm font-medium">No. Soal</label><input type="number" className="w-full border p-2 rounded" value={number} onChange={e => setNumber(parseInt(e.target.value))} required /></div>
             <div><label className="text-sm font-medium">Kunci</label><select className="w-full border p-2 rounded" value={correctOption} onChange={e => setCorrectOption(e.target.value)}><option>A</option><option>B</option><option>C</option><option>D</option></select></div>
           </div>

@@ -208,7 +208,7 @@ export default function Dashboard() {
     });
 
   return (
-    <main className="p-6 max-w-7xl mx-auto">
+    <main className="p-3 md:p-6 max-w-7xl mx-auto overflow-hidden">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
         <div>
           <h1 className="text-2xl font-bold">Dashboard</h1>
@@ -272,7 +272,7 @@ export default function Dashboard() {
           {showAddForm && (
             <form onSubmit={handleAddPackage} className="bg-white p-4 rounded-lg border border-yellow-300 mb-6 shadow-sm">
               <h3 className="font-bold mb-3 text-gray-700">Form Paket Ujian Baru</h3>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
                 <div className="md:col-span-2">
                   <label className="text-xs font-bold text-gray-600 block mb-1">Nama Paket (Wajib)</label>
                   <input type="text" value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="Contoh: UAS Semester Ganjil" className="w-full border p-2 rounded text-sm" required />
