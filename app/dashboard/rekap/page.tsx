@@ -66,6 +66,7 @@ export default function RekapNilai() {
   }, [])
 
   // Fungsi untuk mengambil detail jawaban
+    // Fungsi untuk mengambil detail jawaban
   const handleViewDetails = async (student: Rekap) => {
     setSelectedStudent(student)
     setShowModal(true)
@@ -73,12 +74,14 @@ export default function RekapNilai() {
     setDetails([])
 
     try {
-      // 1. Cari sesi ujian siswa ini
+      // 1. Cari sesi ujian siswa ini (ambil yang paling terakhir jika ada riwayat reset)
       const { data: sessionData } = await supabase
         .from('sessions')
         .select('id, exam_id')
         .eq('user_id', student.id)
-        .single()
+        .order('started_at', { ascending: false }) // Ambil yang terbaru
+        .limit(1)
+        .maybeSingle()
 
       if (!sessionData) {
         alert('Siswa ini belum memiliki riwayat sesi ujian.')
@@ -86,6 +89,46 @@ export default function RekapNilai() {
         setLoadingDetails(false)
         return
       }
+
+      // 2. Ambil semua soal dari paket ujian tersebut
+      const { data: qData } = await supabase
+        .from('questions')
+        .select('id, number, question, correct_option')
+        .eq('exam_id', sessionData.exam_id)
+        .order('number')
+
+      // 3. Ambil semua jawaban siswa dari sesi tersebut
+      const { data: aData, error: ansError } = await supabase
+        .from('answers')
+        .select('question_id, choice')
+        .eq('session_id', sessionData.id)
+
+      if (ansError) {
+        console.error("Gagal mengambil jawaban:", ansError.message)
+        alert("Gagal mengambil data jawaban. Pastikan izin (RLS) database sudah dibuka.")
+      }
+
+      // 4. Gabungkan data soal dan jawaban
+      if (qData) {
+        const merged: DetailJawaban[] = qData.map(q => {
+          const ans = aData?.find(a => a.question_id === q.id)
+          const choice = ans ? ans.choice : null
+          return {
+            number: q.number,
+            question: q.question,
+            correct_option: q.correct_option,
+            choice: choice,
+            isCorrect: choice === q.correct_option
+          }
+        })
+        setDetails(merged)
+      }
+    } catch (err) {
+      console.error(err)
+    } finally {
+      setLoadingDetails(false)
+    }
+  }
 
       // 2. Ambil semua soal dari paket ujian tersebut
       const { data: qData } = await supabase
