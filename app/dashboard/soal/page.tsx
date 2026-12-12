@@ -179,19 +179,36 @@ export default function ManajemenSoal() {
     if (!selectedExamId || !excelText.trim()) return
     setLoading(true)
     const lines = excelText.trim().split('\n')
+    
+    // PERBAIKAN TYPESCRIPT DI SINI
     const payloads = lines.map(line => {
       const cols = line.split('\t')
-      if (cols.length >= 7) return {
-        exam_id: selectedExamId, number: parseInt(cols[0].trim()),
-        question: cols[1].trim(), option_a: cols[2].trim(), option_b: cols[3].trim(),
-        option_c: cols[4].trim(), option_d: cols[5].trim(), correct_option: cols[6].trim().toUpperCase()
+      if (cols.length >= 7) {
+        return {
+          exam_id: selectedExamId, 
+          number: parseInt(cols[0].trim()),
+          question: cols[1].trim(), 
+          option_a: cols[2].trim(), 
+          option_b: cols[3].trim(),
+          option_c: cols[4].trim(), 
+          option_d: cols[5].trim(), 
+          correct_option: cols[6].trim().toUpperCase()
+        }
       }
-    }).filter(Boolean)
+      return null // Kembalikan null jika format salah
+    }).filter((item): item is NonNullable<typeof item> => item !== null)
 
-    if (payloads.length === 0) { setMsg('Format salah'); setLoading(false); return }
+    if (payloads.length === 0) { 
+      setMsg('Format salah atau tidak ada data valid'); 
+      setLoading(false); 
+      return 
+    }
+    
     const { error } = await supabase.from('questions').insert(payloads)
     setMsg(error ? error.message : `Berhasil import ${payloads.length} soal!`)
-    setExcelText(''); loadData(); setLoading(false)
+    setExcelText(''); 
+    loadData(); 
+    setLoading(false)
   }
 
   const handleGenerateAllPembahasan = async () => {
