@@ -66,14 +66,12 @@ export default function ExamPage() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return router.push('/')
 
-      // AMBIL PROFIL & CEK ROLE
       const { data: prof } = await supabase.from('profiles').select('full_name, sekolah, role').eq('id', user.id).single()
       
-      // JIKA BUKAN SISWA, TENDANG KE DASHBOARD
       if (prof && prof.role !== 'siswa') {
         alert('Anda login sebagai Pengawas/Admin. Anda tidak bisa mengikuti ujian.')
         router.push('/dashboard')
-        return // Hentikan eksekusi
+        return 
       }
 
       if (prof) {
@@ -84,13 +82,11 @@ export default function ExamPage() {
       const { data: exam } = await supabase.from('exams').select('*').eq('is_open', true).limit(1).single()
       if (!exam) return alert('Tidak ada ujian aktif')
       
-      // --- PENGAMAN DURASI (Maksimal 110 menit) ---
       if (exam.duration_minutes && exam.duration_minutes > 0) {
         setExamDuration(exam.duration_minutes > 110 ? 110 : exam.duration_minutes)
       } else {
         setExamDuration(110)
       }
-      // ---------------------------------------------
 
       if (exam.minimum_minutes !== undefined) setMinimumMinutes(exam.minimum_minutes)
       if (exam.token) setExamToken(exam.token)
@@ -154,7 +150,6 @@ export default function ExamPage() {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) { setIsStarting(false); return }
 
-    // Generate urutan acak opsi per soal — DISIMPAN di session
     const optionOrders = generateOptionOrders(questions.map(q => ({ id: q.id })))
 
     const { data: newSess, error: insErr } = await supabase
@@ -283,7 +278,6 @@ export default function ExamPage() {
     
     setIsSubmitting(true)
 
-    // KUNCI PERBAIKAN: Sinkronisasi paksa semua jawaban ke database sebelum dinilai
     const syncAnswers = Object.entries(answers).map(([qid, choice]) => ({
       session_id: session.id,
       question_id: qid,
@@ -295,7 +289,6 @@ export default function ExamPage() {
       await supabase.from('answers').upsert(syncAnswers, { onConflict: 'session_id,question_id' })
     }
 
-    // Baru setelah semua jawaban 100% masuk database, kita ubah status jadi 'finished'
     const { error } = await supabase.from('sessions').update({ 
       status: 'finished', 
       finished_at: new Date().toISOString(), 
@@ -432,12 +425,15 @@ export default function ExamPage() {
           <div className="p-6 border rounded shadow-sm bg-white">
             <p className="font-medium text-lg mb-4">{currentIdx + 1}. {currentQ.question}</p>
             
+            {/* PERBAIKAN GAMBAR UTAMA: Dibungkus dalam kotak abu-abu agar rapi */}
             {currentQ.image_url && (
-              <img 
-                src={currentQ.image_url} 
-                alt="Gambar Soal" 
-                className="max-w-full h-auto max-h-[350px] object-contain rounded-lg mb-4 mx-auto" 
-              />
+              <div className="w-full flex justify-center mb-6 bg-gray-50 p-2 rounded-lg border">
+                <img 
+                  src={currentQ.image_url} 
+                  alt="Gambar Soal" 
+                  className="max-h-[300px] w-auto object-contain rounded" 
+                />
+              </div>
             )}
 
             <div className="space-y-3">
@@ -461,14 +457,18 @@ export default function ExamPage() {
                         onChange={() => saveAnswer(currentQ.id, displayLabel)} 
                         className="mr-3 mt-1"
                       />
-                      <div className="flex flex-col">
+                      <div className="flex flex-col w-full">
                         {text && <span>{text}</span>}
+                        
+                        {/* PERBAIKAN GAMBAR PILIHAN: Dibuat kotak seragam (h-32) */}
                         {imageUrl && (
-                          <img 
-                            src={imageUrl} 
-                            alt={`Pilihan ${displayLabel}`} 
-                            className="max-h-32 object-contain rounded border mt-1" 
-                          />
+                          <div className="mt-2 w-full max-w-[280px] h-32 flex items-center justify-center bg-gray-50 border rounded-md overflow-hidden p-1">
+                            <img 
+                              src={imageUrl} 
+                              alt={`Pilihan ${displayLabel}`} 
+                              className="w-full h-full object-contain" 
+                            />
+                          </div>
                         )}
                       </div>
                     </div>
