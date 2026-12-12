@@ -38,9 +38,7 @@ export default function RekapNilai() {
       }
     }
 
-    // Ambil semua siswa
     const { data: students } = await supabase.from('profiles').select('id, full_name, sekolah').eq('role', 'siswa').order('full_name')
-    // Ambil semua sesi
     const { data: sessions } = await supabase.from('sessions').select('user_id, status, score')
 
     if (students) {
@@ -60,13 +58,11 @@ export default function RekapNilai() {
 
   useEffect(() => {
     loadData()
-    // Realtime listener agar update langsung
     const ch = supabase.channel('rekap').on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, loadData).subscribe()
     return () => { supabase.removeChannel(ch) }
   }, [])
 
-  // Fungsi untuk mengambil detail jawaban
-    // Fungsi untuk mengambil detail jawaban
+  // PASTIKAN ADA KATA 'async' DI SINI
   const handleViewDetails = async (student: Rekap) => {
     setSelectedStudent(student)
     setShowModal(true)
@@ -74,12 +70,11 @@ export default function RekapNilai() {
     setDetails([])
 
     try {
-      // 1. Cari sesi ujian siswa ini (ambil yang paling terakhir jika ada riwayat reset)
       const { data: sessionData } = await supabase
         .from('sessions')
         .select('id, exam_id')
         .eq('user_id', student.id)
-        .order('started_at', { ascending: false }) // Ambil yang terbaru
+        .order('started_at', { ascending: false })
         .limit(1)
         .maybeSingle()
 
@@ -90,14 +85,12 @@ export default function RekapNilai() {
         return
       }
 
-      // 2. Ambil semua soal dari paket ujian tersebut
       const { data: qData } = await supabase
         .from('questions')
         .select('id, number, question, correct_option')
         .eq('exam_id', sessionData.exam_id)
         .order('number')
 
-      // 3. Ambil semua jawaban siswa dari sesi tersebut
       const { data: aData, error: ansError } = await supabase
         .from('answers')
         .select('question_id, choice')
@@ -108,42 +101,6 @@ export default function RekapNilai() {
         alert("Gagal mengambil data jawaban. Pastikan izin (RLS) database sudah dibuka.")
       }
 
-      // 4. Gabungkan data soal dan jawaban
-      if (qData) {
-        const merged: DetailJawaban[] = qData.map(q => {
-          const ans = aData?.find(a => a.question_id === q.id)
-          const choice = ans ? ans.choice : null
-          return {
-            number: q.number,
-            question: q.question,
-            correct_option: q.correct_option,
-            choice: choice,
-            isCorrect: choice === q.correct_option
-          }
-        })
-        setDetails(merged)
-      }
-    } catch (err) {
-      console.error(err)
-    } finally {
-      setLoadingDetails(false)
-    }
-  }
-
-      // 2. Ambil semua soal dari paket ujian tersebut
-      const { data: qData } = await supabase
-        .from('questions')
-        .select('id, number, question, correct_option')
-        .eq('exam_id', sessionData.exam_id)
-        .order('number')
-
-      // 3. Ambil semua jawaban siswa dari sesi tersebut
-      const { data: aData } = await supabase
-        .from('answers')
-        .select('question_id, choice')
-        .eq('session_id', sessionData.id)
-
-      // 4. Gabungkan data soal dan jawaban
       if (qData) {
         const merged: DetailJawaban[] = qData.map(q => {
           const ans = aData?.find(a => a.question_id === q.id)
@@ -242,7 +199,6 @@ export default function RekapNilai() {
       {showModal && selectedStudent && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 print:hidden">
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col">
-            {/* Header Modal */}
             <div className="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-xl">
               <div>
                 <h2 className="font-bold text-xl text-gray-800">Detail Jawaban</h2>
@@ -251,7 +207,6 @@ export default function RekapNilai() {
               <button onClick={() => setShowModal(false)} className="text-gray-500 hover:text-red-600 font-bold text-2xl px-3 transition">✕</button>
             </div>
 
-            {/* Body Modal */}
             <div className="p-4 overflow-y-auto flex-1">
               {loadingDetails ? (
                 <p className="text-center py-10 text-gray-500">Memuat detail jawaban...</p>
@@ -291,7 +246,6 @@ export default function RekapNilai() {
               )}
             </div>
 
-            {/* Footer Modal */}
             <div className="p-4 border-t bg-gray-50 text-right rounded-b-xl">
               <button onClick={() => setShowModal(false)} className="bg-gray-600 hover:bg-gray-700 text-white px-6 py-2 rounded font-bold transition">
                 Tutup
