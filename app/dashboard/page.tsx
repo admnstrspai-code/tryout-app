@@ -18,21 +18,25 @@ export default function Dashboard() {
   const [schoolStats, setSchoolStats] = useState<SchoolStat[]>([])
   const [role, setRole] = useState<string>('')
   const [sekolah, setSekolah] = useState<string>('')
-  
+
   const [lockMode, setLockMode] = useState<string>('none')
   const [isPremiumLocked, setIsPremiumLocked] = useState<boolean>(true)
   const [loadingReset, setLoadingReset] = useState(false)
 
-  // State untuk Tambah Paket Baru
   const [showAddForm, setShowAddForm] = useState(false)
   const [newTitle, setNewTitle] = useState('')
   const [newDuration, setNewDuration] = useState(120)
   const [newMinDuration, setNewMinDuration] = useState(60)
   const [newToken, setNewToken] = useState('TOKEN123')
 
-  // State untuk Filter & Buka-Tutup Rekap Nilai
   const [filterStatus, setFilterStatus] = useState<'SEMUA' | 'TUNTAS' | 'BERJALAN' | 'BELUM'>('SEMUA')
   const [expandedSchool, setExpandedSchool] = useState<string | null>(null)
+
+  // STATE SESI LOGIN SEKOLAH
+  const [activeSession, setActiveSession] = useState<number>(0)
+  const [schoolSessions, setSchoolSessions] = useState<Record<string, number>>({})
+  const [schoolSearch, setSchoolSearch] = useState('')
+  const [savingGate, setSavingGate] = useState(false)
 
   const loadData = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser()
@@ -49,6 +53,8 @@ export default function Dashboard() {
       else if (sett.lock_siswa) setLockMode('siswa')
       else setLockMode('none')
       setIsPremiumLocked(sett.is_premium_locked)
+      setActiveSession(sett.active_session ?? 0)
+      setSchoolSessions(sett.school_sessions && typeof sett.school_sessions === 'object' ? sett.school_sessions : {})
     }
 
     const { data: sData } = await supabase.from('sessions').select('id, status, locked_at, user_id, score, profiles!inner(full_name, sekolah, role)').eq('profiles.role', 'siswa').order('locked_at', { ascending: false, nullsFirst: false })
@@ -95,7 +101,7 @@ export default function Dashboard() {
   const handleAddPackage = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newTitle.trim()) return alert('Judul paket harus diisi!')
-    
+
     const { error } = await supabase.from('exams').insert({
       title: newTitle,
       duration_minutes: newDuration,
@@ -180,6 +186,32 @@ export default function Dashboard() {
     }
   }
 
+  const handleSetSchoolSession = (nama: string, value: string) => {
+    const val = value === '' ? undefined : parseInt(value)
+    setSchoolSessions(prev => {
+      const copy = { ...prev }
+      if (val === undefined) delete copy[nama]
+      else copy[nama] = val
+      return copy
+    })
+  }
+
+  const handleSaveLoginGate = async () => {
+    setSavingGate(true)
+    const clean: Record<string, number> = {}
+    Object.entries(schoolSessions).forEach(([k, v]) => {
+      if (v >= 1 && v <= 5) clean[k] = v
+    })
+    const { error } = await supabase.from('settings').update({
+      active_session: activeSession,
+      school_sessions: clean,
+    }).eq('id', 1)
+    setSavingGate(false)
+    if (error) alert('Gagal menyimpan: ' + error.message)
+    else alert('✅ Pengaturan sesi login sekolah berhasil disimpan!')
+    loadData()
+  }
+
   const locked = rows.filter(r => r.status === 'locked')
   const done = rows.filter(r => r.status === 'finished')
   const isSuperAdmin = role === 'admin'
@@ -198,7 +230,6 @@ export default function Dashboard() {
     return true;
   });
 
-  // PERBAIKAN 1: Gunakan [...done] agar tidak memutasi array asli
   const globalRanking = [...done]
     .sort((a, b) => {
       if ((b.score ?? 0) !== (a.score ?? 0)) {
@@ -207,6 +238,9 @@ export default function Dashboard() {
       return (a.profiles?.full_name || '').localeCompare(b.profiles?.full_name || '');
     });
 
+  const allSchoolNames = schoolStats.map(s => s.nama).sort((a, b) => a.localeCompare(b))
+  const filteredSchoolNamesForGate = allSchoolNames.filter(n => n.toLowerCase().includes(schoolSearch.toLowerCase()))
+
   return (
     <main className="p-3 md:p-6 max-w-7xl mx-auto overflow-hidden">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
@@ -214,7 +248,7 @@ export default function Dashboard() {
           <h1 className="text-2xl font-bold">Dashboard</h1>
           <p className="text-sm text-gray-600">Login: <strong className="uppercase text-blue-600">{role}</strong> {sekolah && `| ${sekolah}`}</p>
         </div>
-        
+
         <div className="flex flex-wrap gap-2 items-center">
           {isPanitia && (
             <>
@@ -222,9 +256,9 @@ export default function Dashboard() {
               <button onClick={() => lockSiswaActive ? alert('⛔ Ujian berlangsung, import siswa dikunci!') : router.push('/dashboard/siswa')} className={`px-4 py-2 rounded shadow text-sm font-medium ${lockSiswaActive ? 'bg-gray-400 text-gray-200' : 'bg-green-600 text-white'}`}>👥 Import Siswa</button>
             </>
           )}
-          
+
           <button onClick={() => router.push('/dashboard/rekap')} className="bg-orange-500 text-white px-4 py-2 rounded shadow text-sm font-medium">🏆 Rekap Nilai</button>
-          
+
           <button onClick={() => router.push('/dashboard/analisis')} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded shadow text-sm font-medium transition">
             📊 Analisis & Premium
           </button>
@@ -234,7 +268,7 @@ export default function Dashboard() {
               📚 Kelola Materi AI
             </button>
           )}
-          
+
           {isPanitia && (
             <button onClick={() => router.push('/dashboard/log-download')} className="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded shadow text-sm font-medium transition">
               📥 Log Download
@@ -255,7 +289,7 @@ export default function Dashboard() {
               </button>
             </>
           )}
-          
+
           <button onClick={() => { supabase.auth.signOut(); router.push('/') }} className="bg-gray-800 text-white px-4 py-2 rounded shadow text-sm font-medium">Logout</button>
         </div>
       </div>
@@ -296,7 +330,7 @@ export default function Dashboard() {
             </form>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
             {exams.map(ex => (
               <div key={ex.id} className={`p-4 rounded border-2 bg-white ${ex.is_open ? 'border-green-500' : 'border-gray-300'}`}>
                 <h3 className="font-bold text-lg mb-2">{ex.title}</h3>
@@ -315,6 +349,80 @@ export default function Dashboard() {
                 </button>
               </div>
             ))}
+          </div>
+
+          {/* PANEL SESI LOGIN SEKOLAH 1-5 */}
+          <div className="bg-white p-4 rounded-lg border-2 border-blue-300 shadow-sm">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-2 mb-3">
+              <div>
+                <h3 className="font-bold text-lg text-blue-800">🚦 Kontrol Sesi Login Sekolah (1–5)</h3>
+                <p className="text-xs text-gray-600">Pilih sesi aktif dan beri label Sesi 1–5 untuk setiap sekolah.</p>
+              </div>
+              <div className="flex items-center gap-2 bg-blue-50 px-3 py-2 rounded border border-blue-200">
+                <span className="text-sm font-bold text-blue-900">Sesi Aktif:</span>
+                <select
+                  value={activeSession}
+                  onChange={e => setActiveSession(parseInt(e.target.value))}
+                  className="border p-1.5 rounded text-sm font-bold"
+                >
+                  <option value={0}>Nonaktif</option>
+                  {[1,2,3,4,5].map(n => (
+                    <option key={n} value={n}>Sesi {n}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="bg-gray-50 p-3 rounded border mb-3">
+              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-2 mb-2">
+                <span className="text-sm font-bold text-gray-700">
+                  Status: {activeSession === 0 ? 'Nonaktif (semua sekolah boleh login)' : `Sesi ${activeSession} AKTIF`}
+                </span>
+                <input
+                  type="text"
+                  value={schoolSearch}
+                  onChange={e => setSchoolSearch(e.target.value)}
+                  placeholder="Cari sekolah..."
+                  className="border p-1.5 rounded text-sm"
+                />
+              </div>
+
+              <div className="max-h-64 overflow-y-auto border rounded bg-white p-2 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+                {filteredSchoolNamesForGate.map(nama => (
+                  <div key={nama} className="flex items-center justify-between gap-2 p-2 rounded border text-sm">
+                    <span className="truncate flex-1" title={nama}>{nama}</span>
+                    <select
+                      value={schoolSessions[nama] ?? ''}
+                      onChange={e => handleSetSchoolSession(nama, e.target.value)}
+                      className="border p-1 rounded text-xs"
+                    >
+                      <option value="">-</option>
+                      {[1,2,3,4,5].map(n => (
+                        <option key={n} value={n}>Sesi {n}</option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+                {filteredSchoolNamesForGate.length === 0 && (
+                  <p className="text-xs text-gray-500 col-span-full">Tidak ada sekolah yang cocok.</p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                onClick={handleSaveLoginGate}
+                disabled={savingGate}
+                className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded font-bold shadow transition disabled:opacity-50"
+              >
+                {savingGate ? 'Menyimpan...' : '💾 Simpan Pengaturan Sesi'}
+              </button>
+              <span className="text-xs text-gray-600">
+                {activeSession === 0
+                  ? 'Pembatasan NONAKTIF — semua sekolah bisa login.'
+                  : `Pembatasan AKTIF — hanya sekolah berlabel Sesi ${activeSession} yang bisa login.`}
+              </span>
+            </div>
           </div>
         </section>
       )}
@@ -408,7 +516,6 @@ export default function Dashboard() {
                     <td className="p-3 font-medium text-gray-800">{r.profiles?.full_name}</td>
                     <td className="p-3 text-gray-600">{r.profiles?.sekolah}</td>
                     <td className="p-3 text-center">
-                      {/* PERBAIKAN 2: Ganti r.score && ... menjadi (r.score ?? 0) >= 70 */}
                       <span className={`px-3 py-1 rounded font-bold ${(r.score ?? 0) >= 70 ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
                         {r.score ?? 0}
                       </span>
@@ -428,11 +535,11 @@ export default function Dashboard() {
         <section className="mt-12 mb-10">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 border-b pb-2 gap-2">
             <h2 className="text-2xl font-bold text-gray-800">🏫 Statistik Ujian Per Sekolah (Realtime)</h2>
-            
+
             <div className="flex flex-wrap gap-2 items-center">
-              <select 
-                value={filterStatus} 
-                onChange={(e) => setFilterStatus(e.target.value as any)} 
+              <select
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value as any)}
                 className="border-2 border-blue-500 p-2 rounded-lg bg-white text-sm font-bold text-gray-700 shadow-sm focus:outline-none"
               >
                 <option value="SEMUA">Tampilkan Semua Sekolah</option>
@@ -448,14 +555,13 @@ export default function Dashboard() {
               )}
             </div>
           </div>
-          
+
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-start">
-            {/* PERBAIKAN 3: Hapus index, gunakan sch.nama sebagai key */}
             {filteredStats.map((sch) => {
               let cardColor = 'bg-gray-50 border-gray-300'
               let badgeColor = 'bg-gray-200 text-gray-700'
               let statusText = 'Belum Mulai'
-              
+
               if (sch.selesai === sch.total && sch.total > 0) {
                 cardColor = 'bg-green-50 border-green-400 shadow-green-100'
                 badgeColor = 'bg-green-500 text-white'
@@ -488,16 +594,16 @@ export default function Dashboard() {
 
                     <div className="flex flex-col gap-2">
                       {sch.selesai > 0 && (
-                        <button 
+                        <button
                           onClick={() => setExpandedSchool(isExpanded ? null : sch.nama)}
                           className={`w-full font-bold py-2 rounded text-xs transition border shadow-sm flex items-center justify-center gap-1 ${isExpanded ? 'bg-blue-600 text-white border-blue-700' : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100'}`}
                         >
                           {isExpanded ? '🔼 Tutup Nilai' : `📄 Lihat Nilai (${sch.selesai})`}
                         </button>
                       )}
-                      
+
                       {role === 'admin' && (
-                        <button 
+                        <button
                           onClick={() => handleResetSchool(sch.nama)}
                           disabled={loadingReset || sch.total === 0}
                           className="w-full bg-white border border-red-300 text-red-600 hover:bg-red-50 font-bold py-2 rounded text-xs transition disabled:opacity-50"
@@ -516,7 +622,6 @@ export default function Dashboard() {
                             <tr><th className="p-2">Nama</th><th className="p-2 text-center">Nilai</th></tr>
                           </thead>
                           <tbody>
-                            {/* PERBAIKAN 4: Gunakan [...siswaLulus] agar tidak memutasi array */}
                             {[...siswaLulus].sort((a,b) => (b.score || 0) - (a.score || 0)).map(s => (
                               <tr key={s.id} className="border-b">
                                 <td className="p-2">{s.profiles?.full_name}</td>

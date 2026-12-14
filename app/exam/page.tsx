@@ -6,13 +6,13 @@ import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import { generateOptionOrders, displayToOriginal, DEFAULT_ORDER } from '@/lib/shuffle'
 
-type Q = { 
-  id: string; 
-  number: number; 
-  question: string; 
-  option_a: string; 
-  option_b: string; 
-  option_c: string; 
+type Q = {
+  id: string;
+  number: number;
+  question: string;
+  option_a: string;
+  option_b: string;
+  option_c: string;
   option_d: string;
   option_image_a?: string | null;
   option_image_b?: string | null;
@@ -20,11 +20,11 @@ type Q = {
   option_image_d?: string | null;
   image_url?: string | null;
 }
-type S = { 
-  id: string; 
-  status: 'active'|'locked'|'finished'; 
-  exam_id: string; 
-  started_at: string; 
+type S = {
+  id: string;
+  status: 'active'|'locked'|'finished';
+  exam_id: string;
+  started_at: string;
   score: number | null;
   option_orders?: Record<string, string[]> | null;
 }
@@ -40,7 +40,7 @@ export default function ExamPage() {
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [showWarning, setShowWarning] = useState(false)
   const [warnLeft, setWarnLeft] = useState(30)
-  
+
   const [studentName, setStudentName] = useState('')
   const [studentSchool, setStudentSchool] = useState('')
 
@@ -51,10 +51,14 @@ export default function ExamPage() {
   const [inputToken, setInputToken] = useState('')
   const [currentIdx, setCurrentIdx] = useState(0)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  
+
   const [showWelcome, setShowWelcome] = useState(true)
   const [examId, setExamId] = useState<string>('')
   const [isStarting, setIsStarting] = useState(false)
+
+  // STATE SESI
+  const [activeSession, setActiveSession] = useState<number>(0)
+  const [schoolSessions, setSchoolSessions] = useState<Record<string, number>>({})
 
   const hideTimer = useRef<number | null>(null)
   const warnInterval = useRef<number | null>(null)
@@ -63,17 +67,16 @@ export default function ExamPage() {
   // 1. INIT DATA
   useEffect(() => {
     (async () => {
-            // GUNAKAN getSession (Membaca cache lokal, tidak butuh internet instan)
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) return router.push('/')
-      const user = session.user
+      const { data: { session: authSession } } = await supabase.auth.getSession()
+      if (!authSession) return router.push('/')
+      const user = authSession.user
 
       const { data: prof } = await supabase.from('profiles').select('full_name, sekolah, role').eq('id', user.id).single()
-      
+
       if (prof && prof.role !== 'siswa') {
         alert('Anda login sebagai Pengawas/Admin. Anda tidak bisa mengikuti ujian.')
         router.push('/dashboard')
-        return 
+        return
       }
 
       if (prof) {
@@ -81,9 +84,15 @@ export default function ExamPage() {
         setStudentSchool(prof.sekolah)
       }
 
+      const { data: sett } = await supabase.from('settings').select('active_session, school_sessions').eq('id', 1).single()
+      if (sett) {
+        setActiveSession(sett.active_session ?? 0)
+        setSchoolSessions(sett.school_sessions && typeof sett.school_sessions === 'object' ? sett.school_sessions : {})
+      }
+
       const { data: exam } = await supabase.from('exams').select('*').eq('is_open', true).limit(1).single()
       if (!exam) return alert('Tidak ada ujian aktif')
-      
+
       if (exam.duration_minutes && exam.duration_minutes > 0) {
         setExamDuration(exam.duration_minutes > 110 ? 110 : exam.duration_minutes)
       } else {
@@ -98,7 +107,7 @@ export default function ExamPage() {
       if (qs) setQuestions(qs as Q[])
 
       const { data: sess } = await supabase.from('sessions').select('*').eq('user_id', user.id).eq('exam_id', exam.id).maybeSingle()
-      
+
       if (sess) {
         setSession(sess as S)
         setShowWelcome(false)
@@ -117,7 +126,7 @@ export default function ExamPage() {
         .then(stream => { if (videoRef.current) videoRef.current.srcObject = stream })
         .catch(err => console.log("Akses kamera ditolak", err))
     }
-    
+
     return () => {
       if (videoRef.current && videoRef.current.srcObject) {
         const stream = videoRef.current.srcObject as MediaStream
@@ -144,20 +153,29 @@ export default function ExamPage() {
       return alert('Token Ujian Salah! Silakan tanya pengawas.')
     }
 
+    // PENGAMAN GANDA SESI SEKOLAH
+    if (activeSession > 0 && studentSchool) {
+      const schSession = schoolSessions[studentSchool]
+      if (schSession !== activeSession) {
+        return alert(`Sekolah Anda (${studentSchool}) belum masuk sesi ujian yang aktif (Sesi ${activeSession}). Mohon menunggu jadwal gelombang dari pengawas.`)
+      }
+    }
+
     setIsStarting(true)
     try {
       if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen()
     } catch (err) {}
 
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) { setIsStarting(false); return }
+    const { data: { session: authSession } } = await supabase.auth.getSession()
+    if (!authSession) { setIsStarting(false); return router.push('/') }
+    const user = authSession.user
 
     const optionOrders = generateOptionOrders(questions.map(q => ({ id: q.id })))
 
     const { data: newSess, error: insErr } = await supabase
       .from('sessions')
-      .insert({ 
-        user_id: user.id, 
+      .insert({
+        user_id: user.id,
         exam_id: examId,
         option_orders: optionOrders,
       })
@@ -182,11 +200,11 @@ export default function ExamPage() {
     if (!session || session.status !== 'active') return
     const startTime = new Date(session.started_at).getTime()
     const maxSeconds = examDuration * 60
-    
+
     const interval = setInterval(() => {
       const diffInSeconds = Math.max(0, Math.floor((new Date().getTime() - startTime) / 1000))
       setTimeElapsed(diffInSeconds)
-      
+
       if (diffInSeconds >= maxSeconds) {
         clearInterval(interval)
         supabase.from('sessions').update({ status: 'finished', finished_at: new Date().toISOString(), duration_seconds: diffInSeconds }).eq('id', session.id).then(() => {
@@ -200,7 +218,7 @@ export default function ExamPage() {
   // 6. DETEKSI PINDAH TAB
   useEffect(() => {
     if (!session || session.status !== 'active') return
-    
+
     let hiddenTime: number | null = null;
 
     const onVis = async () => {
@@ -208,23 +226,23 @@ export default function ExamPage() {
         hiddenTime = Date.now()
         setShowWarning(true)
         setWarnLeft(30)
-        
+
         warnInterval.current = window.setInterval(() => {
           if (hiddenTime) {
             const elapsed = Math.floor((Date.now() - hiddenTime) / 1000)
             setWarnLeft(Math.max(0, 30 - elapsed))
           }
         }, 500)
-        
+
         hideTimer.current = window.setTimeout(async () => {
           const { data } = await supabase.rpc('lock_my_session', { p_session_id: session.id })
           if (data === 'locked') {
             setSession(s => s ? { ...s, status: 'locked' } : s)
           }
-          setShowWarning(false) 
+          setShowWarning(false)
           if (warnInterval.current) clearInterval(warnInterval.current)
         }, LOCK_AFTER_MS)
-        
+
       } else {
         if (hiddenTime) {
           const elapsed = Math.floor((Date.now() - hiddenTime) / 1000)
@@ -233,14 +251,14 @@ export default function ExamPage() {
              setSession(s => s ? { ...s, status: 'locked' } : s)
           }
         }
-        
+
         if (hideTimer.current) clearTimeout(hideTimer.current)
         if (warnInterval.current) clearInterval(warnInterval.current)
         setShowWarning(false)
         hiddenTime = null
       }
     }
-    
+
     document.addEventListener('visibilitychange', onVis)
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [session])
@@ -261,23 +279,23 @@ export default function ExamPage() {
     if (!session) return
     const order = session.option_orders?.[qid] ?? DEFAULT_ORDER
     const originalLabel = displayToOriginal(displayLabel, order)
-    
+
     setAnswers(a => ({ ...a, [qid]: originalLabel }))
-    await supabase.from('answers').upsert({ 
-      session_id: session.id, 
-      question_id: qid, 
-      choice: originalLabel, 
-      updated_at: new Date().toISOString() 
+    await supabase.from('answers').upsert({
+      session_id: session.id,
+      question_id: qid,
+      choice: originalLabel,
+      updated_at: new Date().toISOString()
     }, { onConflict: 'session_id,question_id' })
   }, [session])
 
-  // 9. SUBMIT UJIAN (VERSI PERBAIKAN ANTI-RACE CONDITION)
+  // 9. SUBMIT UJIAN
   const handleSubmit = async () => {
     if (!session) return
     if (Math.floor(timeElapsed / 60) < minimumMinutes) return alert(`Minimal pengerjaan adalah ${minimumMinutes} menit.`)
     if (Object.keys(answers).length < questions.length) return alert(`Masih ada soal yang belum dijawab!`)
     if (!confirm('Yakin ingin mengumpulkan?')) return
-    
+
     setIsSubmitting(true)
 
     const syncAnswers = Object.entries(answers).map(([qid, choice]) => ({
@@ -291,15 +309,15 @@ export default function ExamPage() {
       await supabase.from('answers').upsert(syncAnswers, { onConflict: 'session_id,question_id' })
     }
 
-    const { error } = await supabase.from('sessions').update({ 
-      status: 'finished', 
-      finished_at: new Date().toISOString(), 
-      duration_seconds: timeElapsed 
+    const { error } = await supabase.from('sessions').update({
+      status: 'finished',
+      finished_at: new Date().toISOString(),
+      duration_seconds: timeElapsed
     }).eq('id', session.id)
 
-    if (error) { 
+    if (error) {
       alert(error.message)
-      setIsSubmitting(false) 
+      setIsSubmitting(false)
     } else {
       const { data: updatedSess } = await supabase.from('sessions').select('*').eq('id', session.id).single()
       if (updatedSess) setSession(updatedSess as S)
@@ -371,16 +389,16 @@ export default function ExamPage() {
           <p className="text-sm text-green-800 mb-2">Nilai Anda:</p>
           <p className="text-6xl font-bold text-green-700">{session.score !== null ? session.score : '...'}</p>
         </div>
-        
-        <button 
+
+        <button
           onClick={async () => {
             if (videoRef.current && videoRef.current.srcObject) {
               const stream = videoRef.current.srcObject as MediaStream;
               stream.getTracks().forEach(track => track.stop());
             }
-            await supabase.auth.signOut(); 
-            router.push('/'); 
-          }} 
+            await supabase.auth.signOut();
+            router.push('/');
+          }}
           className="bg-red-600 hover:bg-red-700 text-white px-6 py-3 rounded font-bold w-full transition"
         >
           Logout & Kembali ke Login
@@ -426,14 +444,13 @@ export default function ExamPage() {
         {currentQ && (
           <div className="p-6 border rounded shadow-sm bg-white">
             <p className="font-medium text-lg mb-4">{currentIdx + 1}. {currentQ.question}</p>
-            
-            {/* PERBAIKAN GAMBAR UTAMA: Dibungkus dalam kotak abu-abu agar rapi */}
+
             {currentQ.image_url && (
               <div className="w-full flex justify-center mb-6 bg-gray-50 p-2 rounded-lg border">
-                <img 
-                  src={currentQ.image_url} 
-                  alt="Gambar Soal" 
-                  className="max-h-[300px] w-auto object-contain rounded" 
+                <img
+                  src={currentQ.image_url}
+                  alt="Gambar Soal"
+                  className="max-h-[300px] w-auto object-contain rounded"
                 />
               </div>
             )}
@@ -445,30 +462,29 @@ export default function ExamPage() {
                 const imageKey = `option_image_${originalLabel.toLowerCase()}` as keyof Q
                 const imageUrl = currentQ[imageKey] as string | null | undefined
                 const isChecked = answers[currentQ.id] === originalLabel
-                
+
                 return (
-                  <label 
-                    key={displayLabel} 
+                  <label
+                    key={displayLabel}
                     className={`block p-3 border rounded cursor-pointer transition ${isChecked ? 'bg-blue-50 border-blue-500' : 'hover:bg-gray-50'}`}
                   >
                     <div className="flex items-start">
-                      <input 
-                        type="radio" 
-                        name={currentQ.id} 
-                        checked={isChecked} 
-                        onChange={() => saveAnswer(currentQ.id, displayLabel)} 
+                      <input
+                        type="radio"
+                        name={currentQ.id}
+                        checked={isChecked}
+                        onChange={() => saveAnswer(currentQ.id, displayLabel)}
                         className="mr-3 mt-1"
                       />
                       <div className="flex flex-col w-full">
                         {text && <span>{text}</span>}
-                        
-                        {/* PERBAIKAN GAMBAR PILIHAN: Dibuat kotak seragam (h-32) */}
+
                         {imageUrl && (
                           <div className="mt-2 w-full max-w-[280px] h-32 flex items-center justify-center bg-gray-50 border rounded-md overflow-hidden p-1">
-                            <img 
-                              src={imageUrl} 
-                              alt={`Pilihan ${displayLabel}`} 
-                              className="w-full h-full object-contain" 
+                            <img
+                              src={imageUrl}
+                              alt={`Pilihan ${displayLabel}`}
+                              className="w-full h-full object-contain"
                             />
                           </div>
                         )}
