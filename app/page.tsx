@@ -1,7 +1,7 @@
 'use client'
 export const dynamic = 'force-dynamic'
 
-import React, { useState } from 'react'
+import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 
@@ -9,64 +9,82 @@ export default function Home() {
   const [email, setEmail] = useState('')
   const [pass, setPass] = useState('')
   const [msg, setMsg] = useState('')
-  const [showPassword, setShowPassword] = useState(false) // State untuk intip password
+  const [showPassword, setShowPassword] = useState(false)
+  const [loading, setLoading] = useState(false)
   const router = useRouter()
 
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
+  async function submit(e: any) {
     e.preventDefault()
     setMsg('')
+    setLoading(true)
     
-    // 1. Proses Login dan LANGSUNG ambil data user dari respons (authData)
-    const { data: authData, error } = await supabase.auth.signInWithPassword({ email, password: pass })
-    
-    if (error) return setMsg(error.message)
-    if (!authData.user) return setMsg('Gagal mendapatkan data user.')
-
-    // 2. Ambil role HANYA berdasarkan user yang BARU SAJA login
-    const { data: prof } = await supabase.from('profiles').select('role').eq('id', authData.user.id).single()
-    
-    // 3. Arahkan ke halaman yang sesuai berdasarkan role
-    if (prof?.role === 'admin') {
-      router.push('/dashboard')
-    } else if (prof?.role === 'pengawas') {
-      router.push('/dashboard/pengawas') // Pengawas langsung ke halaman monitor
-    } else {
-      router.push('/exam') // Siswa ke halaman ujian
+    // 1. Proses Login
+    const { error } = await supabase.auth.signInWithPassword({ email, password: pass })
+    if (error) {
+      setMsg(error.message)
+      setLoading(false)
+      return
     }
-
-    // 4. Segarkan router agar state di Next.js langsung terupdate
-    router.refresh()
+    
+    try {
+      // 2. PERBAIKAN DARURAT: Gunakan getSession (Baca cache lokal, tidak gampang timeout)
+      const { data: { session } } = await supabase.auth.getSession()
+      
+      if (!session) {
+        setMsg('Gagal mendapatkan sesi login. Koneksi terputus. Silakan klik Login lagi.')
+        setLoading(false)
+        return
+      }
+      
+      // 3. Cek Role
+      const { data: prof } = await supabase.from('profiles').select('role').eq('id', session.user.id).single()
+      
+      // 4. Pengalihan Halaman
+      if (prof?.role && prof.role !== 'siswa') {
+        router.push('/dashboard')
+      } else {
+        // Jika prof gagal dimuat (misal jaringan putus), tetap arahkan ke /exam.
+        // (Halaman /exam punya pengecekan sendiri yang akan menendang admin/guru ke dashboard)
+        router.push('/exam')
+      }
+    } catch (err) {
+      // Fallback jika jaringan putus total saat mengecek profil
+      router.push('/exam')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
     <main className="max-w-sm mx-auto p-6 mt-20">
-      <h1 className="text-2xl font-bold mb-6 text-center">Tryout PAI</h1>
+      <h1 className="text-2xl font-bold mb-6 text-center text-gray-800">Tryout PAI</h1>
       
       <form onSubmit={submit} className="space-y-4">
         <div>
-          <label className="block text-sm font-medium mb-1">Email</label>
+          <label className="block text-sm font-medium mb-1 text-gray-700">Email</label>
           <input 
-            className="border p-2 w-full rounded" 
+            className="border p-2 w-full rounded text-gray-900" 
             type="email" 
             placeholder="Masukkan email" 
             value={email} 
             onChange={e=>setEmail(e.target.value)} 
             required
+            disabled={loading}
           />
         </div>
         
         <div>
-          <label className="block text-sm font-medium mb-1">Password</label>
+          <label className="block text-sm font-medium mb-1 text-gray-700">Password</label>
           <div className="relative">
             <input 
-              className="border p-2 w-full rounded pr-10" 
-              type={showPassword ? "text" : "password"} // Tipe berubah sesuai state
+              className="border p-2 w-full rounded pr-10 text-gray-900" 
+              type={showPassword ? "text" : "password"}
               placeholder="Masukkan password" 
               value={pass} 
               onChange={e=>setPass(e.target.value)} 
               required
+              disabled={loading}
             />
-            {/* Tombol Ikon Mata */}
             <button 
               type="button"
               onClick={() => setShowPassword(!showPassword)}
@@ -86,8 +104,8 @@ export default function Home() {
           </div>
         </div>
 
-        <button className="bg-black hover:bg-gray-800 text-white p-2 w-full rounded font-bold mt-2">
-          Login
+        <button disabled={loading} className="bg-black hover:bg-gray-800 disabled:bg-gray-500 text-white p-2 w-full rounded font-bold mt-2 transition">
+          {loading ? 'Memproses...' : 'Login'}
         </button>
       </form>
 

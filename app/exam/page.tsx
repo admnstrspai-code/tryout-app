@@ -63,8 +63,10 @@ export default function ExamPage() {
   // 1. INIT DATA
   useEffect(() => {
     (async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) return router.push('/')
+            // GUNAKAN getSession (Membaca cache lokal, tidak butuh internet instan)
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) return router.push('/')
+      const user = session.user
 
       const { data: prof } = await supabase.from('profiles').select('full_name, sekolah, role').eq('id', user.id).single()
       
