@@ -196,25 +196,51 @@ export default function ExamPage() {
   }
 
   // 5. TIMER & AUTO-SUBMIT
-  useEffect(() => {
-    if (!session || session.status !== 'active') return
-    const startTime = new Date(session.started_at).getTime()
-    const maxSeconds = examDuration * 60
+  // 5. TIMER & AUTO-SUBMIT (VERSI PERBAIKAN)
+useEffect(() => {
+  if (!session || session.status !== 'active') return
+  const startTime = new Date(session.started_at).getTime()
+  const maxSeconds = examDuration * 60
 
-    const interval = setInterval(() => {
-      const diffInSeconds = Math.max(0, Math.floor((new Date().getTime() - startTime) / 1000))
-      setTimeElapsed(diffInSeconds)
+  const interval = setInterval(async () => {
+    const diffInSeconds = Math.max(0, Math.floor((new Date().getTime() - startTime) / 1000))
+    setTimeElapsed(diffInSeconds)
 
-      if (diffInSeconds >= maxSeconds) {
-        clearInterval(interval)
-        supabase.from('sessions').update({ status: 'finished', finished_at: new Date().toISOString(), duration_seconds: diffInSeconds }).eq('id', session.id).then(() => {
-          setSession(s => s ? { ...s, status: 'finished' } : s)
-        })
+    if (diffInSeconds >= maxSeconds) {
+      clearInterval(interval)
+
+      // 1. Sinkronkan semua jawaban ke database dulu
+      const syncAnswers = Object.entries(answers).map(([qid, choice]) => ({
+        session_id: session.id,
+        question_id: qid,
+        choice: choice,
+        updated_at: new Date().toISOString()
+      }))
+
+      if (syncAnswers.length > 0) {
+        await supabase.from('answers').upsert(syncAnswers, { onConflict: 'session_id,question_id' })
       }
-    }, 1000)
-    return () => clearInterval(interval)
-  }, [session, examDuration])
 
+      // 2. Baru tutup sesi
+      const { error } = await supabase.from('sessions').update({
+        status: 'finished',
+        finished_at: new Date().toISOString(),
+        duration_seconds: diffInSeconds
+      }).eq('id', session.id)
+
+      if (error) {
+        console.error('Gagal auto-submit:', error.message)
+        // Coba lagi nanti? Bisa ditambahkan retry, tapi cron server akan menangani.
+        return
+      }
+
+      setSession(s => s ? { ...s, status: 'finished' } : s)
+    }
+  }, 1000)
+
+  return () => clearInterval(interval)
+}, [session, examDuration, answers])
+  
   // 6. DETEKSI PINDAH TAB
   useEffect(() => {
     if (!session || session.status !== 'active') return
