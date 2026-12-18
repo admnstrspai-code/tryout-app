@@ -5,7 +5,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 
-type Row = { id: string; status: string; locked_at: string|null; user_id: string; profiles: { full_name: string; sekolah: string }; score: number|null }
+type Row = { id: string; status: string; locked_at: string|null; user_id: string; score: number|null; profiles: { full_name: string; sekolah: string } }
 type Exam = { id: string; title: string; is_open: boolean; minimum_minutes: number; token: string }
 type Siswa = { id: string; full_name: string }
 type SchoolStat = { nama: string; total: number; selesai: number; proses: number; belum: number; pelanggaran: number }
@@ -25,14 +25,13 @@ export default function Dashboard() {
 
   const [showAddForm, setShowAddForm] = useState(false)
   const [newTitle, setNewTitle] = useState('')
-  const [newDuration, setNewDuration] = useState(120)
+  const [newDuration, setNewDuration] = useState(80)
   const [newMinDuration, setNewMinDuration] = useState(60)
   const [newToken, setNewToken] = useState('TOKEN123')
 
   const [filterStatus, setFilterStatus] = useState<'SEMUA' | 'TUNTAS' | 'BERJALAN' | 'BELUM'>('SEMUA')
   const [expandedSchool, setExpandedSchool] = useState<string | null>(null)
 
-  // STATE SESI LOGIN SEKOLAH
   const [activeSession, setActiveSession] = useState<number>(0)
   const [schoolSessions, setSchoolSessions] = useState<Record<string, number>>({})
   const [schoolSearch, setSchoolSearch] = useState('')
@@ -116,7 +115,7 @@ export default function Dashboard() {
       alert('✅ Paket ujian baru berhasil ditambahkan!')
       setShowAddForm(false)
       setNewTitle('')
-      setNewDuration(120)
+      setNewDuration(80)
       setNewMinDuration(60)
       setNewToken('TOKEN123')
       loadData()
@@ -351,7 +350,6 @@ export default function Dashboard() {
             ))}
           </div>
 
-          {/* PANEL SESI LOGIN SEKOLAH 1-5 */}
           <div className="bg-white p-4 rounded-lg border-2 border-blue-300 shadow-sm">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-2 mb-3">
               <div>
@@ -462,6 +460,7 @@ export default function Dashboard() {
                   <th className="p-3">Nama</th>
                   <th className="p-3">ID</th>
                   <th className="p-3 text-center">Status</th>
+                  <th className="p-3 text-center">Nilai</th>
                 </tr>
               </thead>
               <tbody>
@@ -478,12 +477,16 @@ export default function Dashboard() {
                       <td className="p-3">{siswa.full_name}</td>
                       <td className="p-3">{siswa.id.slice(0,8)}...</td>
                       <td className="p-3 text-center"><span className={`px-3 py-1 rounded-full text-xs ${statusColor}`}>{statusLabel}</span></td>
+                      <td className="p-3 text-center font-bold text-blue-700">
+                        {sesiSiswa?.status === 'finished' && sesiSiswa.score !== null ? sesiSiswa.score : '-'}
+                      </td>
                     </tr>
                   )
                 })}
               </tbody>
             </table>
           </div>
+          <p className="text-xs text-gray-500 mt-2">Nilai juga dapat dilihat di menu 🏆 Rekap Nilai (khusus sekolah Anda).</p>
         </section>
       )}
 
